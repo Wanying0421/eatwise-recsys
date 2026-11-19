@@ -1,12 +1,22 @@
 import os
 from datetime import UTC, datetime
 from typing import Literal
-from uuid import uuid4
+
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 
-app = FastAPI(title="EatWise API")
+from src.data import db
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    db.init_db()
+    yield
+
+
+app = FastAPI(title="EatWise API", lifespan=lifespan)
 MOCK_MODE = os.getenv("EATWISE_MOCK", "1") == "1"
 
 # Mock scores represent expected consumed enrichment, not choice probabilities.
@@ -67,8 +77,9 @@ def require_mock_mode() -> None:
 
 @app.post("/onboard")
 def onboard(profile: OnboardRequest) -> dict:
-    require_mock_mode()
-    return {"user_id": uuid4().hex, "diet_goal": profile.diet_goal, "mock": True, "stored": False}
+    user_id = db.create_user(profile.diet_goal, profile.cheat_meal_type)
+    db.save_onboarding_ratings(user_id, profile.initial_ratings)
+    return {"user_id": user_id, "diet_goal": profile.diet_goal, "mock": False, "stored": True}
 
 
 @app.get("/recommend")
@@ -79,8 +90,13 @@ def recommend(user_id: str = Query(min_length=1), n: int = Query(10, ge=1)) -> d
 
 @app.post("/log_interaction")
 def log_interaction(event: InteractionRequest) -> dict:
-    require_mock_mode()
-    return {"session_id": event.session_id, "mock": True, "stored": False}
+    try:
+        event_id = db.log_event(**event.model_dump())
+    except db.UserNotFoundError:
+        raise HTTPException(status_code=404, detail=f"Unknown user_id {event.user_id!r}: call /onboard first.")
+    except ValueError as error:  # chosen_recipe_id not shown and not 'outside_option'
+        raise HTTPException(status_code=422, detail=str(error))
+    return {"session_id": event.session_id, "event_id": event_id, "mock": False, "stored": True}
 
 
 @app.get("/health")
@@ -88,6 +104,6 @@ def health() -> dict:
     return {
         "status": "ok",
         "mock": MOCK_MODE,
-        "database": "not_connected",
+        "database": db.db_status()["database"],
         "model": "mock" if MOCK_MODE else "not_connected",
     }
