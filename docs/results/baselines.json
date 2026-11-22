@@ -1,0 +1,25 @@
+{
+  "split": {
+    "train_end": "2009-11-10",
+    "val_end": "2011-07-12",
+    "source": "data\\processed\\data_report.json",
+    "rule": "train: day < train_end; val: train_end <= day < val_end; test: day >= val_end"
+  },
+  "n_users": 2404,
+  "results": {
+    "random": {
+      "ndcg": 0.0008696597487223881,
+      "recall": 0.0010323041764824501,
+      "n_users": 2404,
+      "coverage": 0.69655,
+      "personalization": 0.9997386586037572
+    },
+    "most_popular": {
+      "ndcg": 0.020075185042925985,
+      "recall": 0.037029771799547175,
+      "n_users": 2404,
+      "coverage": 0.002,
+      "personalization": 0.21537291478153464
+    }
+  }
+}
