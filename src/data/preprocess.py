@@ -49,6 +49,7 @@ RECIPE_OPTIONAL = {"RecipeCategory": "category", "RecipeIngredientParts": "ingre
 REVIEW_REQUIRED = {"AuthorId": "user_id", "RecipeId": "recipe_id", "Rating": "rating", "DateSubmitted": "timestamp"}
 
 KEEP_RATING = "first"  # earliest rating per (user, recipe)
+SPLIT_FRACTIONS = (0.70, 0.85)  # validation starts at 70% of ratings (by time), test at 85%
 
 # RAW_recipes.csv stores nutrition as a list:
 #   [calories (kcal), total fat, sugar, sodium, protein, saturated fat, carbohydrates]
@@ -232,7 +233,13 @@ def build_dataset(recipes_raw: pd.DataFrame, reviews_raw: pd.DataFrame, min_rati
     ratings = clean_reviews(reviews_raw, set(recipes["recipe_id"]), min_ratings, report)
 
     bounds = fit_bounds(recipes)
-    n_ratings = ratings["recipe_id"].value_counts()
+    # Agreed temporal split 70 / 15 / 15 (README > Evaluation). Ratings are sorted by time.
+    # Popularity, and so the catalog and onboarding pool, use training ratings only: the catalog is frozen for val/test.
+    if ratings.empty:
+        raise ValueError("No ratings left after cleaning: lower --min-ratings or check data/raw/.")
+    val_start, test_start = (ratings["timestamp"].iloc[int(len(ratings) * f)] for f in SPLIT_FRACTIONS)
+    ratings["split"] = np.select([ratings["timestamp"] < val_start, ratings["timestamp"] < test_start], ["train", "val"], "test")
+    n_ratings = ratings.loc[ratings["split"] == "train", "recipe_id"].value_counts()
     recipes["n_ratings"] = recipes["recipe_id"].map(n_ratings).fillna(0).astype(int)
 
     if catalog_size and catalog_size < len(recipes):
@@ -250,6 +257,8 @@ def build_dataset(recipes_raw: pd.DataFrame, reviews_raw: pd.DataFrame, min_rati
     ratings["in_catalog"] = ratings["recipe_id"].isin(set(catalog["recipe_id"]))
 
     report["score_nutrients"] = list(bounds)
+    report["split_start"] = {"val": str(val_start), "test": str(test_start)}
+    report["split_ratings"] = {k: int(v) for k, v in ratings["split"].value_counts().items()}
     report["catalog_recipes"] = len(catalog)
     report["outside_option_share"] = round(float((~ratings["in_catalog"]).mean()), 4) if len(ratings) else None
     report["share_ratings_4_or_5"] = round(float((ratings["rating"] >= 4).mean()), 4) if len(ratings) else None
@@ -286,6 +295,8 @@ def summary(r: dict) -> str:
         f"Recipes:  {r['recipes_valid']:,} valid, {r['catalog_recipes']:,} in the platform catalog",
         f"Ratings:  {r['ratings_kept']:,}",
         f"Time:     {' -> '.join(r.get('time_range', ['n/a', 'n/a']))}",
+        f"Split:    val from {r['split_start']['val'][:10]}, test from {r['split_start']['test'][:10]} "
+        f"({', '.join(f'{k} {v:,}' for k, v in r['split_ratings'].items())}); catalog = training popularity",
         "Dropped recipes:",
         f"  duplicate / missing id or title:   {r['recipes_raw'] - r['recipes_after_dedupe']:,}",
         f"  missing nutrition:                 {r['recipes_dropped_missing_nutrition']:,}",

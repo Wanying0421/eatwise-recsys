@@ -205,3 +205,20 @@ def test_raw_interactions_format_is_loaded_and_converted():
         assert report["ratings_dropped_no_star_rating"] == 1 and len(ratings) == 1
         assert "fiber" not in nut.fit_bounds(clean)
         assert nut.nutrition_score(clean, "balanced").between(0, 1).all()
+
+
+def test_catalog_uses_training_popularity_only():
+    """A recipe that is only popular in the val/test period must not enter the frozen catalog."""
+    recipes, reviews = fake_raw()
+    late = reviews["timestamp"].max() + pd.Timedelta(days=1)
+    users = reviews["user_id"].unique()
+    recipes = pd.concat([recipes, recipes.iloc[[10]].assign(recipe_id=999)], ignore_index=True)
+    extra = pd.DataFrame({"user_id": users, "recipe_id": 999, "rating": 5, "timestamp": late})  # rated in the test period only
+    tables, report = pp.build_dataset(recipes, pd.concat([reviews, extra]), min_ratings=25, catalog_size=50)
+    rat, cat = tables["ratings"], tables["recipes"]
+    assert (rat.loc[rat["recipe_id"] == "r_999", "split"] == "test").all()
+    assert "r_999" not in set(cat["recipe_id"])
+    train_counts = rat[rat["split"] == "train"].groupby("recipe_id").size()
+    assert (cat.set_index("recipe_id")["n_ratings"] == train_counts.reindex(cat["recipe_id"]).fillna(0)).all()
+    assert set(rat["split"]) == {"train", "val", "test"}
+    assert rat.groupby("split")["timestamp"].agg(["min", "max"]).loc["train", "max"] < rat.loc[rat["split"] == "val", "timestamp"].min()

@@ -25,9 +25,9 @@ Dev run on a slice of the reviews: `python -m src.data.preprocess --max-reviews 
 
 | File | Content |
 |---|---|
-| `recipes.parquet` | The **platform catalog**: `recipe_id`, `title`, `category`, `ingredients` (list), `servings`, per-serving nutrients, `enrichment` (balanced goal, in [0, 1]), `enrichment_weight_loss`, `enrichment_muscle_gain`, `enrichment_low_sodium`, `n_ratings`, `in_onboarding_pool` |
-| `ratings.parquet` | `user_id`, `recipe_id`, `rating` (1-5), `timestamp`, `in_catalog` |
-| `ratings.csv` | The same without `in_catalog` (what `src/eval` reads) |
+| `recipes.parquet` | The **platform catalog**: `recipe_id`, `title`, `category`, `ingredients` (list), `servings`, per-serving nutrients, `enrichment` (balanced goal, in [0, 1]), `enrichment_weight_loss`, `enrichment_muscle_gain`, `enrichment_low_sodium`, `n_ratings` (training-period ratings only), `in_onboarding_pool` |
+| `ratings.parquet` | `user_id`, `recipe_id`, `rating` (1-5), `timestamp`, `in_catalog`, `split` (`train` / `val` / `test`) |
+| `ratings.csv` | The same without `in_catalog` and `split` (what `src/eval` reads) |
 | `nutrition_bounds.json` | Scaling bounds for the score. Reuse at serving time so live users get comparable scores |
 | `cheat_meals.json` | Cheat-meal presets with their enrichment (the E[u(o)] used by the model) |
 | `data_report.json` | Row counts after every cleaning step, outside-option share, enrichment quantiles |
@@ -37,7 +37,8 @@ Dev run on a slice of the reviews: `python -m src.data.preprocess --max-reviews 
 - **String IDs:** `r_<RecipeId>`, `u_<AuthorId>`. The mock API already uses this style.
 - **One rating per (user, recipe):** the earliest is kept.
 - **Users:** at least 25 ratings, counted after recipe cleaning.
-- **Catalog:** the 20,000 most-rated valid recipes (`--catalog-size`; 0 keeps all). Ratings of valid recipes outside the catalog stay in `ratings` with `in_catalog=False`; `simulate_clicks.py` turns them into `outside_option` rounds. Check `outside_option_share` in the report before training and agree on the target with the model team.
+- **Split:** temporal 70 / 15 / 15 over all kept ratings sorted by time. The cutoff dates are in `data_report.json` (`split_start`).
+- **Catalog:** the 20,000 valid recipes most rated in the **training period**, frozen for validation and test (no leakage). Same for the onboarding pool (`--catalog-size`; 0 keeps all). Ratings of valid recipes outside the catalog stay in `ratings` with `in_catalog=False`; `simulate_clicks.py` turns them into `outside_option` rounds. Check `outside_option_share` in the report before training and agree on the target with the model team.
 - **Enrichment:** one balanced score stored for every recipe; goal-specific scores for live users are stored as extra columns. Weights are placeholders in `nutrition.py`.
 - **Cheat-meal nutrition values are rough estimates:** replace them with USDA FoodData Central figures and cite the source.
 
