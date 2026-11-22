@@ -1,0 +1,127 @@
+{
+  "settings": {
+    "world": "models_reg1e-2/world.npz",
+    "random_world": false,
+    "ratings": "data/processed/ratings.csv",
+    "split": "data/processed/split.json",
+    "users": 500,
+    "seeds": 5,
+    "warmup": 25,
+    "rounds": 50,
+    "out": "docs/results/simulation.json"
+  },
+  "results": {
+    "eatwise": {
+      "enrichment": {
+        "mean": 183.71285830965886,
+        "std": 0.1431302748086746
+      },
+      "outside_share": {
+        "mean": 0.11463200000000003,
+        "std": 0.0009750158973062967
+      },
+      "health_of_recipes_eaten": {
+        "mean": 0.7303612512160209,
+        "std": 5.786885337675333e-05
+      }
+    },
+    "no_temptation": {
+      "enrichment": {
+        "mean": 180.50177869188707,
+        "std": 0.08689948845436408
+      },
+      "outside_share": {
+        "mean": 0.15152000000000002,
+        "std": 0.0009452195512154761
+      },
+      "health_of_recipes_eaten": {
+        "mean": 0.7343488475710459,
+        "std": 0.00046304702668992616
+      }
+    },
+    "no_outside": {
+      "enrichment": {
+        "mean": 180.50177869188707,
+        "std": 0.08689948845436408
+      },
+      "outside_share": {
+        "mean": 0.15152000000000002,
+        "std": 0.0009452195512154761
+      },
+      "health_of_recipes_eaten": {
+        "mean": 0.7343488475710459,
+        "std": 0.00046304702668992616
+      }
+    },
+    "temptation_only": {
+      "enrichment": {
+        "mean": 144.07179221479876,
+        "std": 0.10273208029448151
+      },
+      "outside_share": {
+        "mean": 0.12385600000000001,
+        "std": 0.0007758762787970705
+      },
+      "health_of_recipes_eaten": {
+        "mean": 0.7061689363908499,
+        "std": 0.00011979055930393279
+      }
+    },
+    "ratings_based": {
+      "enrichment": {
+        "mean": 179.3397896074335,
+        "std": 0.1527630245130396
+      },
+      "outside_share": {
+        "mean": 0.112608,
+        "std": 0.001339229629301867
+      },
+      "health_of_recipes_eaten": {
+        "mean": 0.7180269653347416,
+        "std": 6.91372951727794e-05
+      }
+    },
+    "click_based": {
+      "enrichment": {
+        "mean": 170.8982511597673,
+        "std": 0.13674183232033574
+      },
+      "outside_share": {
+        "mean": 0.096504,
+        "std": 0.0011759183645134515
+      },
+      "health_of_recipes_eaten": {
+        "mean": 0.7108955156884283,
+        "std": 0.00010041258341507045
+      }
+    },
+    "most_popular": {
+      "enrichment": {
+        "mean": 152.9454827114437,
+        "std": 0.16921950398403787
+      },
+      "outside_share": {
+        "mean": 0.16219999999999998,
+        "std": 0.0012904572832914748
+      },
+      "health_of_recipes_eaten": {
+        "mean": 0.6981190608643248,
+        "std": 0.0005511230156409856
+      }
+    },
+    "random": {
+      "enrichment": {
+        "mean": 50.30835140904172,
+        "std": 0.3184084717528026
+      },
+      "outside_share": {
+        "mean": 0.799616,
+        "std": 0.003833127182862528
+      },
+      "health_of_recipes_eaten": {
+        "mean": 0.7156499496770072,
+        "std": 0.0009128643547013093
+      }
+    }
+  }
+}
