@@ -56,6 +56,40 @@ def evaluate_rankings(recommendations, relevant_by_user, k_ndcg=10, k_recall=20)
     }
 
 
+def coverage_at_k(recommendations, catalog_size, k=10):
+    """Share of the catalog that appears in at least one user's top-k (higher = less popularity-driven)."""
+    if not catalog_size:
+        return 0.0
+    shown = set()
+    for ranked in recommendations.values():
+        shown.update(ranked[:k])
+    return len(shown) / catalog_size
+
+
+def personalization_at_k(recommendations, k=10, max_users=500, seed=0):
+    """1 - mean pairwise Jaccard overlap of the users' top-k lists.
+
+    0 = every user gets the same list (most-popular), close to 1 = every user
+    gets a different list. Computed on at most `max_users` users (sampled with
+    a fixed seed) because the number of pairs grows quadratically.
+    """
+    import random
+
+    users = sorted(u for u, ranked in recommendations.items() if ranked)
+    if len(users) < 2:
+        return 0.0
+    if len(users) > max_users:
+        users = random.Random(seed).sample(users, max_users)
+    tops = [set(recommendations[u][:k]) for u in users]
+    total, pairs = 0.0, 0
+    for i in range(len(tops)):
+        for j in range(i + 1, len(tops)):
+            union = tops[i] | tops[j]
+            total += len(tops[i] & tops[j]) / len(union) if union else 1.0
+            pairs += 1
+    return 1.0 - total / pairs
+
+
 if __name__ == "__main__":
     # Hand-checked examples.
     assert recall_at_k(["A", "B", "C"], {"A"}, 3) == 1.0
@@ -64,4 +98,8 @@ if __name__ == "__main__":
     assert ndcg_at_k(["B", "C", "D"], {"A"}, 10) == 0.0
     assert recall_at_k(["A", "B", "C"], {"A", "D"}, 3) == 0.5
     assert recall_at_k(["A"], set(), 3) == 0.0
+    same = {"u1": ["A", "B"], "u2": ["A", "B"]}
+    assert personalization_at_k(same, 2) == 0.0
+    assert personalization_at_k({"u1": ["A", "B"], "u2": ["C", "D"]}, 2) == 1.0
+    assert coverage_at_k(same, 4, 2) == 0.5
     print("metrics.py: all checks passed")
