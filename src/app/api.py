@@ -6,13 +6,29 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from src.data import db
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
+async def lifespan(application: FastAPI):
     db.init_db()
+    application.state.model_ready = False
+    if not MOCK_MODE:
+        from src.model.predict import load_trained_model, predict
+
+        bundle = load_trained_model()
+        # Score every catalog recipe that has a trained embedding.
+        with db.get_engine().connect() as connection:
+            rows = connection.execute(select(db.recipes.c.recipe_id, db.recipes.c.title))
+            titles = {row.recipe_id: row.title for row in rows if row.recipe_id in bundle["recipe_to_idx"]}
+        if not titles:
+            raise RuntimeError("No trained recipes found in SQLite. Run python -m src.data.db first.")
+        application.state.recipe_titles = titles
+        application.state.candidate_recipe_ids = list(titles)
+        application.state.predict = predict
+        application.state.model_ready = True
     yield
 
 
@@ -70,11 +86,6 @@ class InteractionRequest(BaseModel):
     context: dict | None = None
 
 
-def require_mock_mode() -> None:
-    if not MOCK_MODE:
-        raise HTTPException(status_code=503, detail="Live services are not connected yet.")
-
-
 @app.post("/onboard")
 def onboard(profile: OnboardRequest) -> dict:
     user_id = db.create_user(profile.diet_goal, profile.cheat_meal_type)
@@ -84,8 +95,19 @@ def onboard(profile: OnboardRequest) -> dict:
 
 @app.get("/recommend")
 def recommend(user_id: str = Query(min_length=1), n: int = Query(10, ge=1)) -> dict:
-    require_mock_mode()
-    return {"user_id": user_id, "mock": True, "recommendations": MOCK_RECOMMENDATIONS[:n]}
+    if MOCK_MODE:
+        return {"user_id": user_id, "mock": True, "recommendations": MOCK_RECOMMENDATIONS[:n]}
+
+    predictions = app.state.predict(
+        user_id=user_id,
+        candidate_recipe_ids=app.state.candidate_recipe_ids,
+        top_n=n,
+    )
+    recommendations = [
+        {**prediction, "title": app.state.recipe_titles[prediction["recipe_id"]]}
+        for prediction in predictions
+    ]
+    return {"user_id": user_id, "mock": False, "recommendations": recommendations}
 
 
 @app.post("/log_interaction")
@@ -105,5 +127,5 @@ def health() -> dict:
         "status": "ok",
         "mock": MOCK_MODE,
         "database": db.db_status()["database"],
-        "model": "mock" if MOCK_MODE else "not_connected",
+        "model": "mock" if MOCK_MODE else ("loaded" if app.state.model_ready else "not_loaded"),
     }
