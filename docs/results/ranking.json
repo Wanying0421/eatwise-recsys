@@ -1,0 +1,67 @@
+{
+  "split": {
+    "train_end": "2009-11-10",
+    "val_end": "2011-07-12",
+    "source": "data\\processed\\data_report.json",
+    "rule": "train: day < train_end; val: train_end <= day < val_end; test: day >= val_end"
+  },
+  "n_users": 2404,
+  "results": {
+    "random": {
+      "ndcg": 0.0008696597487223881,
+      "recall": 0.0010323041764824501,
+      "n_users": 2404,
+      "coverage": 0.69655,
+      "personalization": 0.9997386586037572
+    },
+    "most_popular": {
+      "ndcg": 0.020075185042925985,
+      "recall": 0.037029771799547175,
+      "n_users": 2404,
+      "coverage": 0.002,
+      "personalization": 0.21537291478153464
+    },
+    "full": {
+      "ndcg": 0.014784660380829562,
+      "recall": 0.021844101482018922,
+      "n_users": 2404,
+      "coverage": 0.0202,
+      "personalization": 0.5806861509032905
+    },
+    "no_temptation": {
+      "ndcg": 0.012862746344289005,
+      "recall": 0.020426877557704,
+      "n_users": 2404,
+      "coverage": 0.0125,
+      "personalization": 0.45876284596780825
+    },
+    "no_outside": {
+      "ndcg": 0.012862746344289005,
+      "recall": 0.020426877557704,
+      "n_users": 2404,
+      "coverage": 0.0125,
+      "personalization": 0.45876284596780825
+    },
+    "choice": {
+      "ndcg": 0.019173964477501044,
+      "recall": 0.03362115900512365,
+      "n_users": 2404,
+      "coverage": 0.02965,
+      "personalization": 0.7387672429923172
+    },
+    "rating": {
+      "ndcg": 0.017819769767412515,
+      "recall": 0.02942617602078777,
+      "n_users": 2404,
+      "coverage": 0.0175,
+      "personalization": 0.6728108842825313
+    },
+    "temptation": {
+      "ndcg": 0.01825101887953587,
+      "recall": 0.03456131644148417,
+      "n_users": 2404,
+      "coverage": 0.03955,
+      "personalization": 0.7225558228306819
+    }
+  }
+}

@@ -3,6 +3,7 @@
 Run from the repository root:
 
     python -m src.model.train --dim 32 --lr 0.001 --batch-size 1024 --epochs 15 --seed 0
+    python -m src.model.train --reg 0.001 --save-dir models_reg1e-3 --preds-dir preds_reg1e-3
 
 Outputs (models/ is git-ignored):
     models/best_model.pt          best checkpoint (lowest validation loss)
@@ -101,7 +102,7 @@ class RoundsDataset(Dataset):
         return self.users[idx], self.shown[idx], self.chosen_pos[idx], self.ratings[idx]
 
 
-def compute_losses(model, users, shown, chosen_pos, ratings, h_all):
+def compute_losses(model, users, shown, chosen_pos, ratings, h_all, reg=0.0):
     """L_rating and L_click on a batch of rounds.
 
     L_click (Algorithm 1): in outside rounds every shown recipe lost to the
@@ -109,6 +110,9 @@ def compute_losses(model, users, shown, chosen_pos, ratings, h_all):
     beat the outside option and the other shown recipes.
     L_rating: squared error, only in recipe rounds (in outside rounds the
     rated recipe is not on the platform, so the model has no item for it).
+    L_reg: L2 penalty (strength `reg`) on the embeddings used in the batch. It
+    keeps the learned enrichment correction a.x small, so enrichment stays
+    anchored to the nutrition score, and reduces overfitting.
     """
     B, S = shown.shape
     out = model(users.unsqueeze(1).expand(B, S), shown, h_all[shown],
@@ -133,11 +137,22 @@ def compute_losses(model, users, shown, chosen_pos, ratings, h_all):
         loss_rating = ((r_pred - ratings)[in_rounds] ** 2).mean()
     else:
         loss_rating = c.sum() * 0.0
-    return loss_rating, loss_click
+
+    loss_reg = c.sum() * 0.0
+    if reg > 0:
+        loss_reg = reg * (model.user_enrichment(users).pow(2).sum(-1).mean()
+                          + model.user_temptation(users).pow(2).sum(-1).mean()
+                          + model.recipe_enrichment(shown).pow(2).sum(-1).mean()
+                          + model.recipe_temptation(shown).pow(2).sum(-1).mean())
+    return loss_rating, loss_click, loss_reg
 
 
-def run_epoch(model, loader, h_all, device, alpha, beta, optimizer=None):
-    """One pass over the loader. Trains if an optimizer is given, otherwise evaluates."""
+def run_epoch(model, loader, h_all, device, alpha, beta, optimizer=None, reg=0.0):
+    """One pass over the loader. Trains if an optimizer is given, otherwise evaluates.
+
+    The returned loss is the DATA loss (alpha * L_rating + beta * L_click),
+    without the L2 penalty, so validation losses are comparable across `reg` values.
+    """
     training = optimizer is not None
     model.train(training)
     total, n = 0.0, 0
@@ -145,11 +160,12 @@ def run_epoch(model, loader, h_all, device, alpha, beta, optimizer=None):
         for users, shown, chosen_pos, ratings in loader:
             users, shown = users.to(device), shown.to(device)
             chosen_pos, ratings = chosen_pos.to(device), ratings.to(device)
-            loss_rating, loss_click = compute_losses(model, users, shown, chosen_pos, ratings, h_all)
+            loss_rating, loss_click, loss_reg = compute_losses(model, users, shown, chosen_pos, ratings, h_all,
+                                                               reg=reg if training else 0.0)
             loss = alpha * loss_rating + beta * loss_click
             if training:
                 optimizer.zero_grad()
-                loss.backward()
+                (loss + loss_reg).backward()
                 optimizer.step()
             total += loss.item() * users.size(0)
             n += users.size(0)
@@ -157,7 +173,7 @@ def run_epoch(model, loader, h_all, device, alpha, beta, optimizer=None):
 
 
 def train_loop(model, train_loader, val_loader, h_all, epochs=15, lr=0.001, alpha=0.5, beta=0.5,
-               patience=3, save_dir="models", extra_artifacts=None, seed=42):
+               patience=3, save_dir="models", extra_artifacts=None, seed=42, reg=0.0):
     set_seed(seed)
     device = h_all.device
     model = model.to(device)
@@ -170,7 +186,7 @@ def train_loop(model, train_loader, val_loader, h_all, epochs=15, lr=0.001, alph
     best_val_loss, patience_counter = float("inf"), 0
     train_losses, val_losses = [], []
     for epoch in range(epochs):
-        train_loss = run_epoch(model, train_loader, h_all, device, alpha, beta, optimizer)
+        train_loss = run_epoch(model, train_loader, h_all, device, alpha, beta, optimizer, reg=reg)
         val_loss = run_epoch(model, val_loader, h_all, device, alpha, beta)
         if not (np.isfinite(train_loss) and np.isfinite(val_loss)):
             raise RuntimeError(f"Loss is NaN/inf at epoch {epoch + 1}: lower the learning rate.")
@@ -238,7 +254,7 @@ def export_predictions(model, h_all, user_to_idx, idx_to_recipe, seen, outside_e
 
 def run_training_pipeline(ratings_path="data/processed/ratings.parquet", recipes_path="data/processed/recipes.parquet",
                           save_dir="models", embedding_dim=32, batch_size=1024, epochs=15, lr=0.001,
-                          alpha=0.5, beta=0.5, patience=3, seed=42):
+                          alpha=0.5, beta=0.5, patience=3, seed=42, reg=0.0, preds_dir="preds"):
     set_seed(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ratings_df = pd.read_parquet(ratings_path)
@@ -268,20 +284,25 @@ def run_training_pipeline(ratings_path="data/processed/ratings.parquet", recipes
                        "default_outside_enrichment": outside_enrichment}
     model, history = train_loop(model, train_loader, val_loader, h_all, epochs=epochs, lr=lr, alpha=alpha,
                                 beta=beta, patience=patience, save_dir=save_dir,
-                                extra_artifacts=extra_artifacts, seed=seed)
+                                extra_artifacts=extra_artifacts, seed=seed, reg=reg)
 
     # Estimates for the report
     lam_f = torch.sigmoid(model.lambda_f_raw.weight).squeeze(-1)
     lam_c = lam_f * torch.sigmoid(model.lambda_c_raw.weight).squeeze(-1)
-    print(f"mu={float(model.mu):.3f} sigma={float(F.softplus(model.sigma_raw)):.3f} "
-          f"mean lambda_F={float(lam_f.mean()):.3f} mean lambda_C={float(lam_c.mean()):.3f}")
+    summary = {"reg": reg, "best_val_loss": history["best_val_loss"], "epochs_run": len(history["val_losses"]),
+               "mu": float(model.mu), "sigma": float(F.softplus(model.sigma_raw)),
+               "mean_lambda_F": float(lam_f.mean()), "mean_lambda_C": float(lam_c.mean()),
+               "share_lambda_C_below_lambda_F": float((lam_c < lam_f).float().mean())}
+    with open(os.path.join(save_dir, "summary.json"), "w") as f:
+        json.dump(summary, f, indent=2)
+    print(json.dumps(summary, indent=2))
 
     # Outputs for the evaluation (Q2, Q4)
     seen = (train_df[train_df["chosen_recipe_id"] != "outside_option"]
             .assign(r=lambda d: d["chosen_recipe_id"].map(recipe_to_idx))
             .dropna(subset=["r"]).astype({"r": int})
             .groupby("user_id")["r"].apply(set).to_dict())
-    export_predictions(model, h_all, user_to_idx, idx_to_recipe, seen, outside_enrichment)
+    export_predictions(model, h_all, user_to_idx, idx_to_recipe, seen, outside_enrichment, out_dir=preds_dir)
     from src.eval.run_simulation import export_world
     export_world(model, unique_users, unique_recipes, recipes_df, os.path.join(save_dir, "world.npz"),
                  outside_enrichment=outside_enrichment)
@@ -299,9 +320,13 @@ def main():
     parser.add_argument("--alpha", type=float, default=0.5, help="weight of L_rating")
     parser.add_argument("--beta", type=float, default=0.5, help="weight of L_click")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--reg", type=float, default=0.0, help="L2 penalty on the embeddings (choose it on validation loss)")
+    parser.add_argument("--save-dir", default="models")
+    parser.add_argument("--preds-dir", default="preds")
     args = parser.parse_args()
     run_training_pipeline(embedding_dim=args.dim, batch_size=args.batch_size, epochs=args.epochs, lr=args.lr,
-                          alpha=args.alpha, beta=args.beta, patience=args.patience, seed=args.seed)
+                          alpha=args.alpha, beta=args.beta, patience=args.patience, seed=args.seed,
+                          reg=args.reg, save_dir=args.save_dir, preds_dir=args.preds_dir)
 
 
 if __name__ == "__main__":
