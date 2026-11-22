@@ -1,16 +1,34 @@
+"""Training for the EatWise model (Algorithm 1 of "Recommendation and Temptation").
+
+Run from the repository root:
+
+    python -m src.model.train --dim 32 --lr 0.001 --batch-size 1024 --epochs 15 --seed 0
+
+Outputs (models/ is git-ignored):
+    models/best_model.pt          best checkpoint (lowest validation loss)
+    models/loss_curve.png         training / validation loss (Q1)
+    models/world.npz              parameters for src/eval/run_simulation.py (Q4)
+    preds/full.json               top-100 per user, Theorem 1 ranking (Q2)
+    preds/no_temptation.json      ablation: choices assumed to depend on enrichment only
+    preds/no_outside.json         ablation: every recommendation assumed eaten (rank by enrichment)
+"""
+import argparse
+import json
 import os
 import random
-import struct
-import zlib
+
 import numpy as np
 import pandas as pd
 import torch
 import torch.nn.functional as F
 import torch.optim as optim
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import DataLoader, Dataset
 
+from src.eval.split import assign_split, load_split
 from src.model.model import EatWiseModel
-from src.model.simulate_clicks import simulate_rounds, split_rounds_temporal
+from src.model.simulate_clicks import simulate_rounds
+
+SHOWN_SIZE = 15  # recipes shown per round (14 others + the chosen one, or 15 in outside rounds)
 
 
 def set_seed(seed=42):
@@ -19,263 +37,154 @@ def set_seed(seed=42):
     random.seed(seed)
 
 
-def _write_simple_png(width, height, pixels, out_path):
-    def chunk(tag, data):
-        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xFFFFFFFF)
-
-    raw = bytearray()
-    for y in range(height):
-        raw.append(0)
-        row_start = y * width * 3
-        raw.extend(pixels[row_start : row_start + width * 3])
-
-    ihdr = struct.pack("!IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    idat = zlib.compress(bytes(raw), level=6)
-    png_bytes = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
-    with open(out_path, "wb") as f:
-        f.write(png_bytes)
-
-
 def save_loss_plot(train_losses, val_losses, output_path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
-    try:
-        import matplotlib.pyplot as plt
-        plt.figure(figsize=(8, 5))
-        plt.plot(range(1, len(train_losses) + 1), train_losses, label="Train Loss")
-        plt.plot(range(1, len(val_losses) + 1), val_losses, label="Validation Loss")
-        plt.xlabel("Epoch")
-        plt.ylabel("Loss")
-        plt.title("EatWiseModel Training vs Validation Loss")
-        plt.legend()
-        plt.grid(True, alpha=0.3)
-        plt.tight_layout()
-        plt.savefig(output_path)
-        plt.close()
-        return
-    except Exception:
-        pass
-
-    w, h = 640, 400
-    buf = bytearray([255, 255, 255] * (w * h))
-
-    def plot_px(x, y, r, g, b):
-        if 0 <= x < w and 0 <= y < h:
-            idx = (y * w + x) * 3
-            buf[idx] = r
-            buf[idx + 1] = g
-            buf[idx + 2] = b
-
-    for x in range(40, w - 20):
-        plot_px(x, h - 40, 180, 180, 180)
-    for y in range(20, h - 40):
-        plot_px(40, y, 180, 180, 180)
-
-    all_vals = list(train_losses) + list(val_losses)
-    if len(all_vals) > 0:
-        vmin, vmax = min(all_vals), max(all_vals)
-        if vmax == vmin:
-            vmax = vmin + 1e-6
-
-        def draw_series(vals, rgb):
-            if len(vals) == 1:
-                px = w // 2
-                py = int((h - 40) - ((vals[0] - vmin) / (vmax - vmin)) * (h - 70))
-                for dx in range(-3, 4):
-                    for dy in range(-3, 4):
-                        plot_px(px + dx, py + dy, *rgb)
-                return
-            pts = []
-            for i, v in enumerate(vals):
-                px = int(50 + (i / (len(vals) - 1)) * (w - 80))
-                py = int((h - 40) - ((v - vmin) / (vmax - vmin)) * (h - 70))
-                pts.append((px, py))
-            for k in range(len(pts) - 1):
-                x0, y0 = pts[k]
-                x1, y1 = pts[k + 1]
-                steps = max(abs(x1 - x0), abs(y1 - y0), 1)
-                for s in range(steps + 1):
-                    xi = int(round(x0 + (x1 - x0) * (s / steps)))
-                    yi = int(round(y0 + (y1 - y0) * (s / steps)))
-                    for dx in range(-1, 2):
-                        for dy in range(-1, 2):
-                            plot_px(xi + dx, yi + dy, *rgb)
-
-        draw_series(train_losses, (31, 119, 180))
-        draw_series(val_losses, (214, 39, 40))
-
-    _write_simple_png(w, h, buf, output_path)
+    epochs = range(1, len(train_losses) + 1)
+    plt.figure(figsize=(8, 5))
+    plt.plot(epochs, train_losses, marker="o", label="Train loss")
+    plt.plot(epochs, val_losses, marker="o", label="Validation loss")
+    plt.xlabel("Epoch")
+    plt.ylabel("alpha * L_rating + beta * L_click")
+    plt.title("EatWise training vs validation loss")
+    plt.legend()
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(output_path, dpi=150)
+    plt.close()
 
 
 class RoundsDataset(Dataset):
-    def __init__(self, rounds_df, user_to_idx, recipe_to_idx, recipe_enrichment_map, default_outside_enrichment):
-        self.user_indices = []
-        self.recipe_indices = []
-        self.nutrition_scores = []
-        self.outside_enrichments = []
-        self.ratings = []
-        self.click_targets = []
+    """One sample = one round: the user, the 15 shown recipes, which one was chosen, the rating.
 
-        fallback_recipe_idx = 0
+    chosen_pos is the position of the chosen recipe in `shown`, or -1 when the
+    user chose the outside option (the rated recipe is not on the platform).
+    """
 
+    def __init__(self, rounds_df, user_to_idx, recipe_to_idx):
+        users, shown_all, chosen_pos, ratings = [], [], [], []
+        skipped = 0
         for row in rounds_df.itertuples(index=False):
-            u_raw = row.user_id
-            if u_raw not in user_to_idx:
+            if row.user_id not in user_to_idx:
+                skipped += 1
                 continue
-            u_idx = user_to_idx[u_raw]
-
-            chosen = row.chosen_recipe_id
-            is_outside = (chosen == "outside_option") or pd.isna(chosen) or (chosen not in recipe_to_idx)
-
-            if is_outside:
-                r_idx = fallback_recipe_idx
-                click_y = 0.0
-                shown = row.shown_recipe_ids if hasattr(row, "shown_recipe_ids") and isinstance(row.shown_recipe_ids, (list, np.ndarray)) and len(row.shown_recipe_ids) > 0 else []
-                shown_vals = [recipe_enrichment_map.get(recipe_to_idx[rid], default_outside_enrichment) for rid in shown if rid in recipe_to_idx]
-                out_enrich = float(np.mean(shown_vals)) if len(shown_vals) > 0 else float(default_outside_enrichment)
+            shown = [recipe_to_idx[r] for r in row.shown_recipe_ids if r in recipe_to_idx]
+            if len(shown) != SHOWN_SIZE:
+                skipped += 1
+                continue
+            if row.chosen_recipe_id == "outside_option":
+                pos = -1
+            elif row.chosen_recipe_id in recipe_to_idx and recipe_to_idx[row.chosen_recipe_id] in shown:
+                pos = shown.index(recipe_to_idx[row.chosen_recipe_id])
             else:
-                r_idx = recipe_to_idx[chosen]
-                click_y = 1.0
-                out_enrich = float(default_outside_enrichment)
+                skipped += 1
+                continue
+            users.append(user_to_idx[row.user_id])
+            shown_all.append(shown)
+            chosen_pos.append(pos)
+            ratings.append(float(row.rating) if pd.notna(row.rating) else 0.0)
 
-            n_score = float(recipe_enrichment_map.get(r_idx, 0.0))
-            rating_val = getattr(row, "rating", 3.0)
-            if rating_val is None or pd.isna(rating_val):
-                rating_val = 3.0
-
-            self.user_indices.append(u_idx)
-            self.recipe_indices.append(r_idx)
-            self.nutrition_scores.append(n_score)
-            self.outside_enrichments.append(out_enrich)
-            self.ratings.append(float(rating_val))
-            self.click_targets.append(float(click_y))
-
-        self.user_indices = torch.tensor(self.user_indices, dtype=torch.long)
-        self.recipe_indices = torch.tensor(self.recipe_indices, dtype=torch.long)
-        self.nutrition_scores = torch.tensor(self.nutrition_scores, dtype=torch.float32)
-        self.outside_enrichments = torch.tensor(self.outside_enrichments, dtype=torch.float32)
-        self.ratings = torch.tensor(self.ratings, dtype=torch.float32)
-        self.click_targets = torch.tensor(self.click_targets, dtype=torch.float32)
+        self.users = torch.tensor(users, dtype=torch.long)
+        self.shown = torch.tensor(shown_all, dtype=torch.long).reshape(-1, SHOWN_SIZE)
+        self.chosen_pos = torch.tensor(chosen_pos, dtype=torch.long)
+        self.ratings = torch.tensor(ratings, dtype=torch.float32)
+        n_out = int((self.chosen_pos < 0).sum())
+        print(f"RoundsDataset: {len(self.users):,} rounds ({n_out:,} outside-option rounds), {skipped:,} skipped")
 
     def __len__(self):
-        return len(self.user_indices)
+        return len(self.users)
 
     def __getitem__(self, idx):
-        return (
-            self.user_indices[idx],
-            self.recipe_indices[idx],
-            self.nutrition_scores[idx],
-            self.outside_enrichments[idx],
-            self.ratings[idx],
-            self.click_targets[idx],
-        )
+        return self.users[idx], self.shown[idx], self.chosen_pos[idx], self.ratings[idx]
 
 
-def compute_joint_loss(outputs, ratings, click_targets, alpha=0.5, beta=0.5):
-    pred_rating = outputs["predicted_rating"]
-    p_choose = torch.clamp(outputs["p_choose"], min=1e-6, max=1.0 - 1e-6)
-    loss_rating = F.mse_loss(pred_rating, ratings)
-    loss_click = F.binary_cross_entropy(p_choose, click_targets)
-    total_loss = alpha * loss_rating + beta * loss_click
-    return total_loss, loss_rating, loss_click
+def compute_losses(model, users, shown, chosen_pos, ratings, h_all):
+    """L_rating and L_click on a batch of rounds.
+
+    L_click (Algorithm 1): in outside rounds every shown recipe lost to the
+    outside option C(o) ~ N(mu, sigma^2); in recipe rounds the chosen recipe
+    beat the outside option and the other shown recipes.
+    L_rating: squared error, only in recipe rounds (in outside rounds the
+    rated recipe is not on the platform, so the model has no item for it).
+    """
+    B, S = shown.shape
+    out = model(users.unsqueeze(1).expand(B, S), shown, h_all[shown],
+                torch.zeros(B, S, device=shown.device))
+    c = out["choice_score"]                                          # (B, S)
+    sigma = F.softplus(model.sigma_raw) + 1e-6
+    z = (c - model.mu) / sigma
+
+    is_out = chosen_pos < 0
+    pos = torch.arange(S, device=shown.device).unsqueeze(0) == chosen_pos.unsqueeze(1)  # all False if outside
+
+    loss_out = -torch.log(1.0 - torch.special.ndtr(z) + 1e-6).mean(dim=1)
+    c_chosen = (c * pos).sum(dim=1)
+    z_chosen = (z * pos).sum(dim=1)
+    beat_outside = -torch.log(torch.special.ndtr(z_chosen) + 1e-6)
+    beat_others = (F.softplus(c - c_chosen.unsqueeze(1)) * (~pos)).sum(dim=1) / (S - 1)
+    loss_click = torch.where(is_out, loss_out, beat_outside + beat_others).mean()
+
+    in_rounds = ~is_out
+    if in_rounds.any():
+        r_pred = (out["predicted_rating"] * pos).sum(dim=1)
+        loss_rating = ((r_pred - ratings)[in_rounds] ** 2).mean()
+    else:
+        loss_rating = c.sum() * 0.0
+    return loss_rating, loss_click
 
 
-def evaluate_epoch(model, loader, device, alpha=0.5, beta=0.5):
-    model.eval()
-    total_loss = 0.0
-    total_samples = 0
-
-    with torch.no_grad():
-        for user_ids, recipe_ids, nutr_scores, out_enrich, ratings, click_targets in loader:
-            user_ids = user_ids.to(device)
-            recipe_ids = recipe_ids.to(device)
-            nutr_scores = nutr_scores.to(device)
-            out_enrich = out_enrich.to(device)
-            ratings = ratings.to(device)
-            click_targets = click_targets.to(device)
-
-            outputs = model(user_ids, recipe_ids, nutr_scores, out_enrich)
-            loss, _, _ = compute_joint_loss(outputs, ratings, click_targets, alpha=alpha, beta=beta)
-
-            batch_size = user_ids.size(0)
-            total_loss += loss.item() * batch_size
-            total_samples += batch_size
-
-    return total_loss / max(total_samples, 1)
+def run_epoch(model, loader, h_all, device, alpha, beta, optimizer=None):
+    """One pass over the loader. Trains if an optimizer is given, otherwise evaluates."""
+    training = optimizer is not None
+    model.train(training)
+    total, n = 0.0, 0
+    with torch.set_grad_enabled(training):
+        for users, shown, chosen_pos, ratings in loader:
+            users, shown = users.to(device), shown.to(device)
+            chosen_pos, ratings = chosen_pos.to(device), ratings.to(device)
+            loss_rating, loss_click = compute_losses(model, users, shown, chosen_pos, ratings, h_all)
+            loss = alpha * loss_rating + beta * loss_click
+            if training:
+                optimizer.zero_grad()
+                loss.backward()
+                optimizer.step()
+            total += loss.item() * users.size(0)
+            n += users.size(0)
+    return total / max(n, 1)
 
 
-def train_loop(
-    model,
-    train_loader,
-    val_loader,
-    epochs=20,
-    lr=0.001,
-    alpha=0.5,
-    beta=0.5,
-    patience=4,
-    save_dir="models",
-    extra_artifacts=None,
-    seed=42,
-):
+def train_loop(model, train_loader, val_loader, h_all, epochs=15, lr=0.001, alpha=0.5, beta=0.5,
+               patience=3, save_dir="models", extra_artifacts=None, seed=42):
     set_seed(seed)
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    device = h_all.device
     model = model.to(device)
     optimizer = optim.Adam(model.parameters(), lr=lr)
 
     os.makedirs(save_dir, exist_ok=True)
     best_model_path = os.path.join(save_dir, "best_model.pt")
-    alias_model_path = os.path.join(save_dir, "eatwise_model.pt")
     plot_path = os.path.join(save_dir, "loss_curve.png")
 
-    best_val_loss = float("inf")
-    patience_counter = 0
-    train_losses = []
-    val_losses = []
-
+    best_val_loss, patience_counter = float("inf"), 0
+    train_losses, val_losses = [], []
     for epoch in range(epochs):
-        model.train()
-        running_loss = 0.0
-        total_samples = 0
-
-        for user_ids, recipe_ids, nutr_scores, out_enrich, ratings, click_targets in train_loader:
-            user_ids = user_ids.to(device)
-            recipe_ids = recipe_ids.to(device)
-            nutr_scores = nutr_scores.to(device)
-            out_enrich = out_enrich.to(device)
-            ratings = ratings.to(device)
-            click_targets = click_targets.to(device)
-
-            optimizer.zero_grad()
-            outputs = model(user_ids, recipe_ids, nutr_scores, out_enrich)
-            loss, _, _ = compute_joint_loss(outputs, ratings, click_targets, alpha=alpha, beta=beta)
-            loss.backward()
-            optimizer.step()
-
-            batch_size = user_ids.size(0)
-            running_loss += loss.item() * batch_size
-            total_samples += batch_size
-
-        train_loss = running_loss / max(total_samples, 1)
-        val_loss = evaluate_epoch(model, val_loader, device, alpha=alpha, beta=beta)
-
+        train_loss = run_epoch(model, train_loader, h_all, device, alpha, beta, optimizer)
+        val_loss = run_epoch(model, val_loader, h_all, device, alpha, beta)
+        if not (np.isfinite(train_loss) and np.isfinite(val_loss)):
+            raise RuntimeError(f"Loss is NaN/inf at epoch {epoch + 1}: lower the learning rate.")
         train_losses.append(train_loss)
         val_losses.append(val_loss)
-
         print(f"Epoch {epoch + 1}/{epochs} - train_loss: {train_loss:.4f} - val_loss: {val_loss:.4f}")
 
         if val_loss < best_val_loss:
-            best_val_loss = val_loss
-            patience_counter = 0
-            checkpoint = {
-                "model_state_dict": model.state_dict(),
-                "num_users": model.num_users,
-                "num_recipes": model.num_recipes,
-                "embedding_dim": model.embedding_dim,
-                "best_val_loss": best_val_loss,
-            }
-            if extra_artifacts:
-                checkpoint.update(extra_artifacts)
+            best_val_loss, patience_counter = val_loss, 0
+            checkpoint = {"model_state_dict": model.state_dict(), "num_users": model.num_users,
+                          "num_recipes": model.num_recipes, "embedding_dim": model.embedding_dim,
+                          "best_val_loss": best_val_loss}
+            checkpoint.update(extra_artifacts or {})
             torch.save(checkpoint, best_model_path)
-            torch.save(checkpoint, alias_model_path)
         else:
             patience_counter += 1
             if patience_counter >= patience:
@@ -283,96 +192,117 @@ def train_loop(
                 break
 
     save_loss_plot(train_losses, val_losses, plot_path)
-    return {
-        "train_losses": train_losses,
-        "val_losses": val_losses,
-        "best_val_loss": best_val_loss,
-        "model_path": best_model_path,
-        "plot_path": plot_path,
-    }
+    model.load_state_dict(torch.load(best_model_path, map_location=device, weights_only=False)["model_state_dict"])
+    return model, {"train_losses": train_losses, "val_losses": val_losses,
+                   "best_val_loss": best_val_loss, "model_path": best_model_path, "plot_path": plot_path}
 
 
-def build_recipe_enrichment_map(recipes_df, recipe_to_idx):
-    enrichment_map = {}
-    has_enrichment = "enrichment" in recipes_df.columns
-    for row in recipes_df.itertuples(index=False):
-        rid = getattr(row, "recipe_id", None)
-        if rid is None or rid not in recipe_to_idx:
-            continue
-        r_idx = recipe_to_idx[rid]
-        if has_enrichment and getattr(row, "enrichment", None) is not None and not pd.isna(row.enrichment):
-            enrichment_map[r_idx] = float(row.enrichment)
-        else:
-            enrichment_map[r_idx] = 0.0
-    default_outside = float(np.mean(list(enrichment_map.values()))) if len(enrichment_map) > 0 else 0.0
-    return enrichment_map, default_outside
+def outside_enrichment_from_cheat_meals(path="data/processed/cheat_meals.json"):
+    """E[u(o)]: Food.com users stated no cheat meal, so use the mean of the cheat-meal presets."""
+    with open(path) as f:
+        return float(np.mean([m["enrichment"] for m in json.load(f)]))
 
 
-def run_training_pipeline(
-    ratings_path="data/processed/ratings.parquet",
-    recipes_path="data/processed/recipes.parquet",
-    save_dir="models",
-    embedding_dim=32,
-    batch_size=1024,
-    epochs=15,
-    lr=0.001,
-    alpha=0.5,
-    beta=0.5,
-    patience=3,
-    seed=42,
-):
+def export_predictions(model, h_all, user_to_idx, idx_to_recipe, seen, outside_enrichment,
+                       out_dir="preds", top_k=100):
+    """Top-k recipes per user for the evaluation harness (src/eval/run_eval.py), full model + 2 ablations."""
+    model.eval()
+    device = h_all.device
+    n_recipes = len(idx_to_recipe)
+    all_recipes = torch.arange(n_recipes, device=device)
+    sigma = float(F.softplus(model.sigma_raw) + 1e-6)
+    mu = float(model.mu)
+    preds = {"full": {}, "no_temptation": {}, "no_outside": {}}
+    with torch.no_grad():
+        for user_id, u_idx in user_to_idx.items():
+            users = torch.full((n_recipes,), u_idx, dtype=torch.long, device=device)
+            out = model(users, all_recipes, h_all, torch.full((n_recipes,), outside_enrichment, device=device))
+            u = out["enrichment"]
+            p_no_tempt = torch.special.ndtr((u - mu) / sigma)  # choice score = enrichment only (lambda_C = 1)
+            scores = {"full": out["expected_enrichment"],
+                      "no_temptation": p_no_tempt * u + (1 - p_no_tempt) * outside_enrichment,
+                      "no_outside": u}
+            already = [i for i in seen.get(user_id, ())]
+            for name, s in scores.items():
+                s = s.clone()
+                if already:
+                    s[torch.tensor(already, device=device)] = -float("inf")
+                top = torch.topk(s, top_k).indices.cpu().tolist()
+                preds[name][user_id] = [idx_to_recipe[i] for i in top]
+    os.makedirs(out_dir, exist_ok=True)
+    for name, p in preds.items():
+        with open(os.path.join(out_dir, f"{name}.json"), "w") as f:
+            json.dump(p, f)
+    print(f"Predictions written to {out_dir}/ (full, no_temptation, no_outside)")
+
+
+def run_training_pipeline(ratings_path="data/processed/ratings.parquet", recipes_path="data/processed/recipes.parquet",
+                          save_dir="models", embedding_dim=32, batch_size=1024, epochs=15, lr=0.001,
+                          alpha=0.5, beta=0.5, patience=3, seed=42):
     set_seed(seed)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     ratings_df = pd.read_parquet(ratings_path)
     recipes_df = pd.read_parquet(recipes_path)
 
     rounds_df = simulate_rounds(ratings_df, recipes_df, seed=seed)
-    train_df, val_df, _ = split_rounds_temporal(rounds_df, train_frac=0.70, val_frac=0.15)
+    part = assign_split(rounds_df, load_split())          # shared split (Q3): never re-split here
+    train_df, val_df = rounds_df[part == "train"], rounds_df[part == "val"]
+    print(f"Rounds: train={len(train_df):,} val={len(val_df):,} (test rounds are never loaded)")
 
     unique_users = sorted(ratings_df["user_id"].unique().tolist())
     unique_recipes = sorted(recipes_df["recipe_id"].unique().tolist())
-
     user_to_idx = {u: i for i, u in enumerate(unique_users)}
-    idx_to_user = {i: u for i, u in enumerate(unique_users)}
     recipe_to_idx = {r: i for i, r in enumerate(unique_recipes)}
-    idx_to_recipe = {i: r for i, r in enumerate(unique_recipes)}
+    idx_to_recipe = {i: r for r, i in recipe_to_idx.items()}
 
-    recipe_enrichment_map, default_outside_enrichment = build_recipe_enrichment_map(recipes_df, recipe_to_idx)
+    h = recipes_df.set_index("recipe_id")["enrichment"].reindex(unique_recipes).fillna(0.0)
+    h_all = torch.tensor(h.to_numpy(), dtype=torch.float32, device=device)
+    outside_enrichment = outside_enrichment_from_cheat_meals()
 
-    train_dataset = RoundsDataset(train_df, user_to_idx, recipe_to_idx, recipe_enrichment_map, default_outside_enrichment)
-    val_dataset = RoundsDataset(val_df, user_to_idx, recipe_to_idx, recipe_enrichment_map, default_outside_enrichment)
+    train_loader = DataLoader(RoundsDataset(train_df, user_to_idx, recipe_to_idx), batch_size=batch_size, shuffle=True)
+    val_loader = DataLoader(RoundsDataset(val_df, user_to_idx, recipe_to_idx), batch_size=batch_size, shuffle=False)
 
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
-    val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
+    model = EatWiseModel(num_users=len(unique_users), num_recipes=len(unique_recipes), embedding_dim=embedding_dim)
+    extra_artifacts = {"user_to_idx": user_to_idx, "recipe_to_idx": recipe_to_idx,
+                       "recipe_enrichment_map": {i: float(v) for i, v in enumerate(h.to_numpy())},
+                       "default_outside_enrichment": outside_enrichment}
+    model, history = train_loop(model, train_loader, val_loader, h_all, epochs=epochs, lr=lr, alpha=alpha,
+                                beta=beta, patience=patience, save_dir=save_dir,
+                                extra_artifacts=extra_artifacts, seed=seed)
 
-    model = EatWiseModel(
-        num_users=len(unique_users),
-        num_recipes=len(unique_recipes),
-        embedding_dim=embedding_dim,
-    )
+    # Estimates for the report
+    lam_f = torch.sigmoid(model.lambda_f_raw.weight).squeeze(-1)
+    lam_c = lam_f * torch.sigmoid(model.lambda_c_raw.weight).squeeze(-1)
+    print(f"mu={float(model.mu):.3f} sigma={float(F.softplus(model.sigma_raw)):.3f} "
+          f"mean lambda_F={float(lam_f.mean()):.3f} mean lambda_C={float(lam_c.mean()):.3f}")
 
-    extra_artifacts = {
-        "user_to_idx": user_to_idx,
-        "idx_to_user": idx_to_user,
-        "recipe_to_idx": recipe_to_idx,
-        "idx_to_recipe": idx_to_recipe,
-        "recipe_enrichment_map": recipe_enrichment_map,
-        "default_outside_enrichment": default_outside_enrichment,
-    }
+    # Outputs for the evaluation (Q2, Q4)
+    seen = (train_df[train_df["chosen_recipe_id"] != "outside_option"]
+            .assign(r=lambda d: d["chosen_recipe_id"].map(recipe_to_idx))
+            .dropna(subset=["r"]).astype({"r": int})
+            .groupby("user_id")["r"].apply(set).to_dict())
+    export_predictions(model, h_all, user_to_idx, idx_to_recipe, seen, outside_enrichment)
+    from src.eval.run_simulation import export_world
+    export_world(model, unique_users, unique_recipes, recipes_df, os.path.join(save_dir, "world.npz"),
+                 outside_enrichment=outside_enrichment)
+    print(f"Simulation world written to {save_dir}/world.npz")
+    return history
 
-    return train_loop(
-        model=model,
-        train_loader=train_loader,
-        val_loader=val_loader,
-        epochs=epochs,
-        lr=lr,
-        alpha=alpha,
-        beta=beta,
-        patience=patience,
-        save_dir=save_dir,
-        extra_artifacts=extra_artifacts,
-        seed=seed,
-    )
+
+def main():
+    parser = argparse.ArgumentParser(description="Train the EatWise model")
+    parser.add_argument("--dim", type=int, default=32)
+    parser.add_argument("--lr", type=float, default=0.001)
+    parser.add_argument("--batch-size", type=int, default=1024)
+    parser.add_argument("--epochs", type=int, default=15)
+    parser.add_argument("--patience", type=int, default=3)
+    parser.add_argument("--alpha", type=float, default=0.5, help="weight of L_rating")
+    parser.add_argument("--beta", type=float, default=0.5, help="weight of L_click")
+    parser.add_argument("--seed", type=int, default=42)
+    args = parser.parse_args()
+    run_training_pipeline(embedding_dim=args.dim, batch_size=args.batch_size, epochs=args.epochs, lr=args.lr,
+                          alpha=args.alpha, beta=args.beta, patience=args.patience, seed=args.seed)
 
 
 if __name__ == "__main__":
-    run_training_pipeline()
+    main()

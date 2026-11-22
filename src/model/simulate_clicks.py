@@ -66,16 +66,3 @@ def simulate_rounds(ratings_df, recipes_df, catalog_size=20000, sample_size=14, 
         })
 
     return pd.DataFrame(rounds_data)
-
-
-def split_rounds_temporal(rounds_df, train_frac=0.70, val_frac=0.15):
-    sorted_df = rounds_df.sort_values(by="timestamp", kind="mergesort").reset_index(drop=True)
-    n = len(sorted_df)
-    train_end = int(n * train_frac)
-    val_end = int(n * (train_frac + val_frac))
-
-    train_df = sorted_df.iloc[:train_end].copy()
-    val_df = sorted_df.iloc[train_end:val_end].copy()
-    test_df = sorted_df.iloc[val_end:].copy()
-
-    return train_df, val_df, test_df
