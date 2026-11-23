@@ -225,3 +225,7 @@ __marimo__/
 *.pt
 models/
 preds/
+
+# EatWise Week 3 generated artifacts
+models_week3/
+preds_week3/
