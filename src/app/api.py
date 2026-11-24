@@ -43,6 +43,7 @@ MOCK_RECOMMENDATIONS = [
         "score": 0.7368,
         "p_choose": 0.78,
         "enrichment": 0.86,
+        "health_score": 0.86,
         "temptation": 0.70,
     },
     {
@@ -51,6 +52,7 @@ MOCK_RECOMMENDATIONS = [
         "score": 0.65,
         "p_choose": 0.70,
         "enrichment": 0.80,
+        "health_score": 0.80,
         "temptation": 0.63,
     },
     {
@@ -59,6 +61,7 @@ MOCK_RECOMMENDATIONS = [
         "score": 0.531,
         "p_choose": 0.55,
         "enrichment": 0.72,
+        "health_score": 0.72,
         "temptation": 0.54,
     },
 ]
@@ -95,19 +98,43 @@ def onboard(profile: OnboardRequest) -> dict:
 
 @app.get("/recommend")
 def recommend(user_id: str = Query(min_length=1), n: int = Query(10, ge=1)) -> dict:
-    if MOCK_MODE:
-        return {"user_id": user_id, "mock": True, "recommendations": MOCK_RECOMMENDATIONS[:n]}
+    # A declared recipe choice is excluded only for the user who chose it.
+    with db.get_engine().connect() as connection:
+        eaten_ids = set(connection.execute(
+            select(db.events.c.chosen_recipe_id).where(
+                db.events.c.user_id == user_id,
+                db.events.c.chosen_recipe_id != "outside_option",
+            )
+        ).scalars())
 
+    if MOCK_MODE:
+        return {
+            "user_id": user_id,
+            "mock": True,
+            "diet_goal": "balanced",
+            "recommendations": [r for r in MOCK_RECOMMENDATIONS if r["recipe_id"] not in eaten_ids][:n],
+        }
+
+    profile = db.get_user(user_id)
+    diet_goal = profile["diet_goal"] if profile else "balanced"
+    candidate_ids = [rid for rid in app.state.candidate_recipe_ids if rid not in eaten_ids]
     predictions = app.state.predict(
         user_id=user_id,
-        candidate_recipe_ids=app.state.candidate_recipe_ids,
+        candidate_recipe_ids=candidate_ids,
         top_n=n,
     )
+    details = {r["recipe_id"]: r for r in db.get_recipes(p["recipe_id"] for p in predictions)}
+    health_column = "enrichment" if diet_goal == "balanced" else f"enrichment_{diet_goal}"
     recommendations = [
-        {**prediction, "title": app.state.recipe_titles[prediction["recipe_id"]]}
+        {
+            **prediction,
+            "title": app.state.recipe_titles[prediction["recipe_id"]],
+            # The nutrition anchor h(i) is distinct from learned enrichment u(i).
+            "health_score": details[prediction["recipe_id"]].get(health_column),
+        }
         for prediction in predictions
     ]
-    return {"user_id": user_id, "mock": False, "recommendations": recommendations}
+    return {"user_id": user_id, "mock": False, "diet_goal": diet_goal, "recommendations": recommendations}
 
 
 @app.post("/log_interaction")
