@@ -102,48 +102,39 @@ class RoundsDataset(Dataset):
         return self.users[idx], self.shown[idx], self.chosen_pos[idx], self.ratings[idx]
 
 
+
 def compute_losses(model, users, shown, chosen_pos, ratings, h_all, reg=0.0):
-    """L_rating and L_click on a batch of rounds.
+    """Compute rating, click and embedding regularization losses."""
 
-    L_click (Algorithm 1): in outside rounds every shown recipe lost to the
-    outside option C(o) ~ N(mu, sigma^2); in recipe rounds the chosen recipe
-    beat the outside option and the other shown recipes.
-    L_rating: squared error, only in recipe rounds (in outside rounds the
-    rated recipe is not on the platform, so the model has no item for it).
-    L_reg: L2 penalty (strength `reg`) on the embeddings used in the batch. It
-    keeps the learned enrichment correction a.x small, so enrichment stays
-    anchored to the nutrition score, and reduces overfitting.
-    """
-    B, S = shown.shape
-    out = model(users.unsqueeze(1).expand(B, S), shown, h_all[shown],
-                torch.zeros(B, S, device=shown.device))
-    c = out["choice_score"]                                          # (B, S)
-    sigma = F.softplus(model.sigma_raw) + 1e-6
-    z = (c - model.mu) / sigma
+    batch_size, num_shown = shown.shape
 
-    is_out = chosen_pos < 0
-    pos = torch.arange(S, device=shown.device).unsqueeze(0) == chosen_pos.unsqueeze(1)  # all False if outside
+    batch = {
+        "users": users,
+        "shown": shown,
+        "chosen_pos": chosen_pos,
+        "ratings": ratings,
+        "nutrition_scores": h_all[shown],
+        "outside_enrichment": torch.zeros(
+            batch_size,
+            num_shown,
+            device=shown.device,
+            dtype=h_all.dtype,
+        ),
+    }
 
-    loss_out = -torch.log(1.0 - torch.special.ndtr(z) + 1e-6).mean(dim=1)
-    c_chosen = (c * pos).sum(dim=1)
-    z_chosen = (z * pos).sum(dim=1)
-    beat_outside = -torch.log(torch.special.ndtr(z_chosen) + 1e-6)
-    beat_others = (F.softplus(c - c_chosen.unsqueeze(1)) * (~pos)).sum(dim=1) / (S - 1)
-    loss_click = torch.where(is_out, loss_out, beat_outside + beat_others).mean()
+    loss_rating, loss_click = model.compute_loss(batch)
 
-    in_rounds = ~is_out
-    if in_rounds.any():
-        r_pred = (out["predicted_rating"] * pos).sum(dim=1)
-        loss_rating = ((r_pred - ratings)[in_rounds] ** 2).mean()
-    else:
-        loss_rating = c.sum() * 0.0
+    # Keep the existing L2 regularization used by the training pipeline.
+    loss_reg = loss_click * 0.0
 
-    loss_reg = c.sum() * 0.0
     if reg > 0:
-        loss_reg = reg * (model.user_enrichment(users).pow(2).sum(-1).mean()
-                          + model.user_temptation(users).pow(2).sum(-1).mean()
-                          + model.recipe_enrichment(shown).pow(2).sum(-1).mean()
-                          + model.recipe_temptation(shown).pow(2).sum(-1).mean())
+        loss_reg = reg * (
+            model.user_enrichment(users).pow(2).sum(-1).mean()
+            + model.user_temptation(users).pow(2).sum(-1).mean()
+            + model.recipe_enrichment(shown).pow(2).sum(-1).mean()
+            + model.recipe_temptation(shown).pow(2).sum(-1).mean()
+        )
+
     return loss_rating, loss_click, loss_reg
 
 
@@ -219,37 +210,85 @@ def outside_enrichment_from_cheat_meals(path="data/processed/cheat_meals.json"):
         return float(np.mean([m["enrichment"] for m in json.load(f)]))
 
 
+
 def export_predictions(model, h_all, user_to_idx, idx_to_recipe, seen, outside_enrichment,
                        out_dir="preds", top_k=100):
-    """Top-k recipes per user for the evaluation harness (src/eval/run_eval.py), full model + 2 ablations."""
+    """Export full-model predictions and the two ablations."""
+
     model.eval()
     device = h_all.device
     n_recipes = len(idx_to_recipe)
     all_recipes = torch.arange(n_recipes, device=device)
-    sigma = float(F.softplus(model.sigma_raw) + 1e-6)
-    mu = float(model.mu)
-    preds = {"full": {}, "no_temptation": {}, "no_outside": {}}
+
+    preds = {
+        "full": {},
+        "no_temptation": {},
+        "no_outside": {},
+    }
+
     with torch.no_grad():
         for user_id, u_idx in user_to_idx.items():
-            users = torch.full((n_recipes,), u_idx, dtype=torch.long, device=device)
-            out = model(users, all_recipes, h_all, torch.full((n_recipes,), outside_enrichment, device=device))
-            u = out["enrichment"]
-            p_no_tempt = torch.special.ndtr((u - mu) / sigma)  # choice score = enrichment only (lambda_C = 1)
-            scores = {"full": out["expected_enrichment"],
-                      "no_temptation": p_no_tempt * u + (1 - p_no_tempt) * outside_enrichment,
-                      "no_outside": u}
-            already = [i for i in seen.get(user_id, ())]
-            for name, s in scores.items():
-                s = s.clone()
+            users = torch.full(
+                (n_recipes,), u_idx, dtype=torch.long, device=device
+            )
+            outside = torch.full(
+                (n_recipes,),
+                outside_enrichment,
+                dtype=h_all.dtype,
+                device=device,
+            )
+
+            # Full EatWise model
+            out_full = model(users, all_recipes, h_all, outside)
+
+            # Ablation 1: no temptation effect on choice
+            out_no_temptation = model(
+                users,
+                all_recipes,
+                h_all,
+                outside,
+                no_temptation=True,
+            )
+
+            # Ablation 2: ignore the outside option
+            out_no_outside = model(
+                users,
+                all_recipes,
+                h_all,
+                outside,
+                ignore_outside_option=True,
+            )
+
+            scores = {
+                "full": out_full["expected_enrichment"],
+                "no_temptation": out_no_temptation["expected_enrichment"],
+                "no_outside": out_no_outside["expected_enrichment"],
+            }
+
+            already = list(seen.get(user_id, ()))
+
+            for name, score in scores.items():
+                score = score.clone()
+
                 if already:
-                    s[torch.tensor(already, device=device)] = -float("inf")
-                top = torch.topk(s, top_k).indices.cpu().tolist()
-                preds[name][user_id] = [idx_to_recipe[i] for i in top]
+                    score[torch.tensor(already, device=device)] = -float("inf")
+
+                top = torch.topk(score, top_k).indices.cpu().tolist()
+                preds[name][user_id] = [
+                    idx_to_recipe[i] for i in top
+                ]
+
     os.makedirs(out_dir, exist_ok=True)
-    for name, p in preds.items():
+
+    for name, predictions in preds.items():
         with open(os.path.join(out_dir, f"{name}.json"), "w") as f:
-            json.dump(p, f)
-    print(f"Predictions written to {out_dir}/ (full, no_temptation, no_outside)")
+            json.dump(predictions, f)
+
+    print(
+        f"Predictions written to {out_dir}/ "
+        "(full, no_temptation, no_outside)"
+    )
+
 
 
 def run_training_pipeline(ratings_path="data/processed/ratings.parquet", recipes_path="data/processed/recipes.parquet",
