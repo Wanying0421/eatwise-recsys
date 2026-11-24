@@ -1,6 +1,6 @@
 """SQLite database layer for EatWise (SQLAlchemy 2.x Core).
 
-Tables: recipes, users, onboarding_ratings, events.
+Tables: recipes, users, events. Onboarding ratings are events too (session_id "onboarding").
 The `events` table is the one in the plan:
     events(user_id, session_id, ts, shown_recipe_ids, chosen_recipe_id | 'outside_option',
            cheat_meal_type, rating, context)
@@ -32,8 +32,10 @@ from typing import Any, Iterable
 import numpy as np
 import pandas as pd
 from sqlalchemy import (JSON, Boolean, Column, DateTime, Float, ForeignKey, Integer, MetaData,
-                        String, Table, UniqueConstraint, create_engine, delete, func, insert, select)
+                        String, Table, create_engine, delete, func, insert, select)
 from sqlalchemy.engine import Engine
+
+from .restrictions import RESTRICTIONS
 
 OUTSIDE_OPTION = "outside_option"
 DIET_GOALS = ("weight_loss", "muscle_gain", "low_sodium", "balanced")
@@ -53,7 +55,8 @@ recipes = Table(
     Column("fiber", Float), Column("sugar", Float), Column("protein", Float),
     Column("enrichment", Float, nullable=False),
     Column("enrichment_weight_loss", Float), Column("enrichment_muscle_gain", Float),
-    Column("enrichment_low_sodium", Float),
+    Column("enrichment_low_sodium", Float), Column("enrichment_balanced", Float),
+    Column("tags", JSON), Column("minutes", Integer),
     Column("n_ratings", Integer, default=0),
     Column("in_onboarding_pool", Boolean, default=False),
 )
@@ -63,18 +66,13 @@ users = Table(
     Column("user_id", String, primary_key=True),
     Column("diet_goal", String, nullable=False),
     Column("cheat_meal_type", String),
+    Column("restrictions", JSON),            # list of src.data.restrictions.RESTRICTIONS
+    Column("max_minutes", Integer),          # None = no time limit
+    Column("disliked_ingredients", JSON),    # list of words, matched in ingredient names
     Column("created_at", DateTime, nullable=False),
 )
 
-onboarding_ratings = Table(
-    "onboarding_ratings", metadata,
-    Column("id", Integer, primary_key=True, autoincrement=True),
-    Column("user_id", String, ForeignKey("users.user_id"), nullable=False, index=True),
-    Column("recipe_id", String, nullable=False),
-    Column("rating", Integer, nullable=False),
-    Column("ts", DateTime, nullable=False),
-    UniqueConstraint("user_id", "recipe_id", name="uq_onboarding_user_recipe"),
-)
+ONBOARDING_SESSION = "onboarding"  # events with this session_id are the initial ratings, not consumption rounds
 
 events = Table(
     "events", metadata,
@@ -180,13 +178,21 @@ def get_onboarding_pool(n: int = 20, seed: int | None = None, url: str | None = 
 
 # --------------------------------------------------------------------------- users
 def create_user(diet_goal: str, cheat_meal_type: str | None = None, user_id: str | None = None,
-                url: str | None = None) -> str:
+                restrictions: Iterable[str] = (), max_minutes: int | None = None,
+                disliked_ingredients: Iterable[str] = (), url: str | None = None) -> str:
     if diet_goal not in DIET_GOALS:
         raise ValueError(f"diet_goal must be one of {DIET_GOALS}")
+    restrictions = list(restrictions)
+    if set(restrictions) - set(RESTRICTIONS):
+        raise ValueError(f"restrictions must be among {RESTRICTIONS}")
+    if max_minutes is not None and int(max_minutes) <= 0:
+        raise ValueError("max_minutes must be positive")
     user_id = user_id or uuid.uuid4().hex
     with get_engine(url).begin() as conn:
-        conn.execute(insert(users).values(user_id=user_id, diet_goal=diet_goal,
-                                          cheat_meal_type=cheat_meal_type, created_at=_utc_naive()))
+        conn.execute(insert(users).values(
+            user_id=user_id, diet_goal=diet_goal, cheat_meal_type=cheat_meal_type, restrictions=restrictions,
+            max_minutes=None if max_minutes is None else int(max_minutes),
+            disliked_ingredients=[str(w) for w in disliked_ingredients], created_at=_utc_naive()))
     return user_id
 
 
@@ -202,7 +208,10 @@ def _require_user(conn, user_id: str) -> None:
 
 
 def save_onboarding_ratings(user_id: str, ratings: Iterable[Any], url: str | None = None) -> int:
-    """Store the initial ratings. Items are dicts {"recipe_id", "rating"} or objects with those attributes."""
+    """Store the initial ratings as events (session_id "onboarding", shown = chosen = the rated recipe).
+
+    Items are dicts {"recipe_id", "rating"} or objects with those attributes.
+    """
     now = _utc_naive()
     records = []
     for item in ratings:
@@ -210,18 +219,23 @@ def save_onboarding_ratings(user_id: str, ratings: Iterable[Any], url: str | Non
         rating = item["rating"] if isinstance(item, dict) else item.rating
         if not 1 <= int(rating) <= 5:
             raise ValueError(f"rating must be between 1 and 5, got {rating}")
-        records.append({"user_id": user_id, "recipe_id": recipe_id, "rating": int(rating), "ts": now})
+        records.append({"user_id": user_id, "session_id": ONBOARDING_SESSION, "ts": now, "shown_recipe_ids": [recipe_id],
+                        "chosen_recipe_id": recipe_id, "rating": int(rating), "context": {"source": "onboarding"}})
+    if len({r["chosen_recipe_id"] for r in records}) < len(records):
+        raise ValueError("each recipe can be rated only once during onboarding")
     with get_engine(url).begin() as conn:
         _require_user(conn, user_id)
         if records:
-            conn.execute(insert(onboarding_ratings), records)
+            conn.execute(insert(events), records)
     return len(records)
 
 
 def get_onboarding_ratings(user_id: str, url: str | None = None) -> list[dict]:
-    """The user's initial ratings (used to fit a new user's embedding at serving time)."""
+    """The user's initial ratings [{"recipe_id", "rating", "ts"}] (input of fit_new_user)."""
+    query = (select(events.c.chosen_recipe_id.label("recipe_id"), events.c.rating, events.c.ts)
+             .where(events.c.user_id == user_id, events.c.session_id == ONBOARDING_SESSION).order_by(events.c.id))
     with get_engine(url).connect() as conn:
-        return _rows(conn.execute(select(onboarding_ratings).where(onboarding_ratings.c.user_id == user_id)))
+        return _rows(conn.execute(query))
 
 
 # --------------------------------------------------------------------------- events
@@ -250,7 +264,10 @@ def log_event(user_id: str, session_id: str, shown_recipe_ids: list[str], chosen
 
 
 def events_to_dataframe(url: str | None = None) -> pd.DataFrame:
-    """All logged events, ready for Algorithm 1 or for a real-data check."""
+    """All logged events, ready for Algorithm 1 or for a real-data check.
+
+    Includes the onboarding ratings (session_id "onboarding"): drop them for consumption rounds.
+    """
     with get_engine(url).connect() as conn:
         rows = _rows(conn.execute(select(events).order_by(events.c.ts, events.c.id)))
     return pd.DataFrame(rows, columns=[c.name for c in events.columns])

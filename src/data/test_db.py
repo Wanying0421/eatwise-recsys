@@ -83,3 +83,19 @@ def test_log_event_validation(url):
     with pytest.raises(db.UserNotFoundError):
         db.log_event("nobody", "s1", ["r_1"], "r_1", url=url)
     assert db.log_event(uid, "s1", ["r_1"], "r_9", strict=False, url=url) > 0
+
+
+def test_user_profile_and_onboarding_events(url):
+    uid = db.create_user("weight_loss", "pizza", restrictions=["vegetarian", "nut_free"], max_minutes=30,
+                         disliked_ingredients=["mushroom"], url=url)
+    user = db.get_user(uid, url)
+    assert user["restrictions"] == ["vegetarian", "nut_free"] and user["max_minutes"] == 30
+    assert user["disliked_ingredients"] == ["mushroom"]
+    db.save_onboarding_ratings(uid, [{"recipe_id": "r_1", "rating": 5}, {"recipe_id": "r_2", "rating": 2}], url)
+    events = db.events_to_dataframe(url)
+    assert set(events["session_id"]) == {db.ONBOARDING_SESSION} and list(events["rating"]) == [5, 2]
+    assert [(r["recipe_id"], r["rating"]) for r in db.get_onboarding_ratings(uid, url)] == [("r_1", 5), ("r_2", 2)]
+    with pytest.raises(ValueError):
+        db.save_onboarding_ratings(uid, [{"recipe_id": "r_3", "rating": 4}, {"recipe_id": "r_3", "rating": 1}], url)
+    with pytest.raises(ValueError):
+        db.create_user("balanced", restrictions=["no_carbs"], url=url)

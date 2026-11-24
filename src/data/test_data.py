@@ -191,12 +191,14 @@ def test_raw_interactions_format_is_loaded_and_converted():
     with tempfile.TemporaryDirectory() as tmp:
         raw = Path(tmp)
         pd.DataFrame({"name": ["a", "b"], "id": [1, 2], "nutrition": ["[400.0, 10.0, 20.0, 25.0, 40.0, 15.0, 5.0]", "bad"],
-                      "ingredients": ["['salt', \"mccormick's seasoning\"]", "[]"]}).to_csv(raw / "RAW_recipes.csv", index=False)
+                      "ingredients": ["['salt', \"mccormick's seasoning\"]", "[]"],
+                      "tags": ["['vegan', 'easy']", "[]"], "minutes": [25, 0]}).to_csv(raw / "RAW_recipes.csv", index=False)
         pd.DataFrame({"user_id": [7, 7], "recipe_id": [1, 2], "date": ["2010-01-01", "2011-01-01"], "rating": [5, 0],
                       "review": ["x", "y"]}).to_csv(raw / "RAW_interactions.csv", index=False)
         rec, rev = pp.load_raw(raw)
         first = rec.iloc[0]
         assert first["calories"] == 400 and first["sodium"] == 600 and first["protein"] == 20
+        assert first["tags"] == ["vegan", "easy"] and first["minutes"] == 25
         assert first["ingredients"] == ["salt", "mccormick's seasoning"] and np.isnan(rec.iloc[1]["calories"])
         report = {}
         clean = pp.clean_recipes(rec, report)

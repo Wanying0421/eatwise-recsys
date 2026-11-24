@@ -103,9 +103,10 @@ def read_raw_interactions_format(raw_dir: Path, max_reviews: int | None = None) 
     """Load RAW_recipes.csv / RAW_interactions.csv into the renamed columns build_dataset() expects.
 
     No fiber, cholesterol, category or servings in this dataset: they are left empty (NaN).
+    Kept for the user's filters: ingredients and tags (lists) and minutes.
     A rating of 0 means "review without a star rating"; clean_reviews() drops it.
     """
-    rec = pd.read_csv(raw_dir / "RAW_recipes.csv", usecols=["id", "name", "nutrition", "ingredients"])
+    rec = pd.read_csv(raw_dir / "RAW_recipes.csv", usecols=["id", "name", "nutrition", "ingredients", "tags", "minutes"])
     rec = rec.rename(columns={"id": "recipe_id", "name": "title"})
     parsed = rec.pop("nutrition").map(_parse_number_list)
     ok = parsed.map(len) == len(RAW_NUTRITION_ORDER)
@@ -120,6 +121,8 @@ def read_raw_interactions_format(raw_dir: Path, max_reviews: int | None = None) 
     rec["category"] = None
     rec["servings"] = np.nan
     rec["ingredients"] = rec["ingredients"].map(lambda v: ast.literal_eval(v) if isinstance(v, str) else [])
+    rec["tags"] = rec["tags"].map(lambda v: ast.literal_eval(v) if isinstance(v, str) else [])
+    # minutes: total cooking time. 0 means unknown; a few values are absurd (up to 2e9): see restrictions.allowed()
 
     rev = pd.read_csv(raw_dir / "RAW_interactions.csv", usecols=["user_id", "recipe_id", "date", "rating"], nrows=max_reviews)
     rev = rev.rename(columns={"date": "timestamp"})
@@ -249,9 +252,8 @@ def build_dataset(recipes_raw: pd.DataFrame, reviews_raw: pd.DataFrame, min_rati
     catalog = catalog.sort_values("recipe_id").reset_index(drop=True)
 
     catalog["enrichment"] = nutrition_score(catalog, "balanced", bounds)
-    for goal in GOALS:
-        if goal != "balanced":
-            catalog[f"enrichment_{goal}"] = nutrition_score(catalog, goal, bounds)
+    for goal in GOALS:  # enrichment_<goal> for every goal; "enrichment" (= balanced) kept for older callers
+        catalog[f"enrichment_{goal}"] = nutrition_score(catalog, goal, bounds)
     catalog = mark_onboarding_pool(catalog, pool_size=pool_size, seed=seed)
 
     ratings["in_catalog"] = ratings["recipe_id"].isin(set(catalog["recipe_id"]))
