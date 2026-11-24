@@ -25,7 +25,7 @@ Dev run on a slice of the reviews: `python -m src.data.preprocess --max-reviews 
 
 | File | Content |
 |---|---|
-| `recipes.parquet` | The **platform catalog**: `recipe_id`, `title`, `category`, `ingredients` (list), `servings`, per-serving nutrients, `enrichment` (balanced goal, in [0, 1]), `enrichment_weight_loss`, `enrichment_muscle_gain`, `enrichment_low_sodium`, `n_ratings` (training-period ratings only), `in_onboarding_pool` |
+| `recipes.parquet` | The **platform catalog**: `recipe_id`, `title`, `ingredients` and `tags` (lists), `minutes`, per-serving nutrients, `enrichment_<goal>` for `balanced`, `weight_loss`, `muscle_gain`, `low_sodium` (in [0, 1]; `enrichment` = balanced), `n_ratings` (training-period ratings only), `in_onboarding_pool` |
 | `ratings.parquet` | `user_id`, `recipe_id`, `rating` (1-5), `timestamp`, `in_catalog`, `split` (`train` / `val` / `test`) |
 | `ratings.csv` | The same without `in_catalog` and `split` (what `src/eval` reads) |
 | `nutrition_bounds.json` | Scaling bounds for the score. Reuse at serving time so live users get comparable scores |
@@ -44,4 +44,17 @@ Dev run on a slice of the reviews: `python -m src.data.preprocess --max-reviews 
 
 ## Database (`db.py`)
 
-Tables: `recipes`, `users`, `onboarding_ratings`, `events`. Functions used by the API: `init_db`, `create_user`, `save_onboarding_ratings`, `log_event`, `get_onboarding_pool`, `get_recipes`, `db_status`. `events_to_dataframe` exports the logged rounds for Algorithm 1 or a real-data check. Set `EATWISE_DB_URL` to use another database.
+Tables: `recipes`, `users` (`diet_goal`, `cheat_meal_type`, `restrictions`, `max_minutes`, `disliked_ingredients`), `events`.
+Onboarding ratings are stored in `events` with `session_id = "onboarding"` (shown = chosen = the rated recipe); `get_onboarding_ratings(user_id)` returns them for `fit_new_user`. Drop those rows when you want consumption rounds only.
+After a schema change, delete `data/eatwise.db` and run `python -m src.data.db` again.
+
+Functions used by the API: `init_db`, `create_user`, `save_onboarding_ratings`, `get_onboarding_ratings`, `get_user`, `log_event`, `get_onboarding_pool`, `get_recipes`, `db_status`. `events_to_dataframe` exports the logged rounds for Algorithm 1 or a real-data check. Set `EATWISE_DB_URL` to use another database.
+
+## Restrictions (`restrictions.py`)
+
+`allowed(recipes_df, restrictions, max_minutes, disliked)` returns a boolean mask over the recipes. Use it in `predict()` and the API so that everyone filters the same way.
+
+- `vegetarian`, `vegan`, `gluten_free`: Food.com tags.
+- `nut_free`, `dairy_free`, `egg_free`, `shellfish_free`: whole-word matches in the ingredients. The matching errs towards excluding (peanut butter counts as dairy), which is the safe direction for an allergy.
+- `max_minutes`: recipes with an unknown time (`minutes = 0`) are excluded.
+- `disliked`: free words, matched in the ingredient names.

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 150" role="img" aria-label="EatWise logo">
+  <title>EatWise</title>
+  <!-- Plate (green) with a leaf; the small red slice is the temptation we compete with. -->
+  <circle cx="75" cy="75" r="62" fill="#1F6F4A"/>
+  <circle cx="75" cy="75" r="46" fill="none" stroke="#FBF7EF" stroke-width="4" opacity="0.5"/>
+  <path d="M75 38 C104 52 104 98 75 112 C46 98 46 52 75 38 Z" fill="#FBF7EF"/>
+  <path d="M75 50 L75 104" stroke="#1F6F4A" stroke-width="4" stroke-linecap="round"/>
+  <path d="M75 70 L88 60 M75 86 L62 76" stroke="#1F6F4A" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M118 8 L150 22 L126 46 Z" fill="#E8553D"/>
+  <circle cx="132" cy="24" r="3.2" fill="#FBF7EF"/>
+  <circle cx="126" cy="34" r="2.6" fill="#FBF7EF"/>
+  <text x="165" y="100" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="72" font-weight="800" letter-spacing="-1.5">
+    <tspan fill="#17302A">Eat</tspan><tspan fill="#1F6F4A">Wise</tspan>
+  </text>
+</svg>

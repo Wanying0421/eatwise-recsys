@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EatWise Poster</title>
+<!-- A2 portrait. Print: Ctrl+P > Save as PDF, paper A2, margins none, background graphics on. -->
+<style>
+  :root { --ink:#17302A; --green:#1F6F4A; --leaf:#DCEBDD; --tomato:#E8553D; --cream:#FBF7EF; --muted:#5B6B64; }
+  @page { size: 420mm 594mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #d9d6cf; }
+  body { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--ink); }
+  .page { width: 420mm; height: 594mm; margin: 0 auto; background: var(--cream); padding: 26mm 28mm 22mm;
+          display: flex; flex-direction: column; gap: 12mm; overflow: hidden; }
+  @media print { html, body { background: var(--cream); } .page { margin: 0; } }
+  header > svg { height: 36mm; width: auto; display: block; }
+  h1 { font-size: 25mm; line-height: 1.02; margin: 10mm 0 0; letter-spacing: -0.6mm; font-weight: 800; }
+  h1 .strike { color: var(--tomato); }
+  h1 .accent { color: var(--green); }
+  .lede { font-size: 9.5mm; line-height: 1.3; color: var(--muted); margin: 8mm 0 0; max-width: 330mm; }
+  .numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; }
+  .stat { background: var(--green); color: var(--cream); border-radius: 8mm; padding: 12mm 14mm; }
+  .stat.alt { background: var(--ink); }
+  .stat b { display: block; font-size: 28mm; line-height: 1; font-weight: 800; letter-spacing: -0.8mm; }
+  .stat span { display: block; font-size: 8.5mm; line-height: 1.3; margin-top: 5mm; }
+  .stat small { display: block; font-size: 6mm; opacity: 0.75; margin-top: 3mm; }
+  h2 { font-size: 12mm; margin: 0 0 6mm; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8mm; }
+  .step { background: var(--leaf); border-radius: 6mm; padding: 9mm; }
+  .step i { font-style: normal; display: inline-grid; place-items: center; width: 13mm; height: 13mm; border-radius: 50%;
+            background: var(--green); color: var(--cream); font-weight: 800; font-size: 7mm; }
+  .step h3 { font-size: 8.5mm; margin: 5mm 0 3mm; }
+  .step p { font-size: 6.4mm; line-height: 1.4; margin: 0; }
+  .bottom { display: grid; grid-template-columns: 1fr 105mm; gap: 12mm; margin-top: auto; align-items: end; }
+  .data { font-size: 6.4mm; line-height: 1.55; }
+  .data ul { margin: 0; padding-left: 7mm; }
+  .team { margin-top: 8mm; font-size: 5.6mm; color: var(--muted); line-height: 1.5; }
+  .qr { background: #fff; border-radius: 6mm; padding: 8mm; text-align: center; }
+  .qr svg { width: 100%; height: auto; display: block; }
+  .qr p { margin: 4mm 0 0; font-size: 5.6mm; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 150" role="img" aria-label="EatWise logo">
+  <title>EatWise</title>
+  <!-- Plate (green) with a leaf; the small red slice is the temptation we compete with. -->
+  <circle cx="75" cy="75" r="62" fill="#1F6F4A"/>
+  <circle cx="75" cy="75" r="46" fill="none" stroke="#FBF7EF" stroke-width="4" opacity="0.5"/>
+  <path d="M75 38 C104 52 104 98 75 112 C46 98 46 52 75 38 Z" fill="#FBF7EF"/>
+  <path d="M75 50 L75 104" stroke="#1F6F4A" stroke-width="4" stroke-linecap="round"/>
+  <path d="M75 70 L88 60 M75 86 L62 76" stroke="#1F6F4A" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M118 8 L150 22 L126 46 Z" fill="#E8553D"/>
+  <circle cx="132" cy="24" r="3.2" fill="#FBF7EF"/>
+  <circle cx="126" cy="34" r="2.6" fill="#FBF7EF"/>
+  <text x="165" y="100" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="72" font-weight="800" letter-spacing="-1.5">
+    <tspan fill="#17302A">Eat</tspan><tspan fill="#1F6F4A">Wise</tspan>
+  </text>
+</svg>
+    <h1>Others recommend what you <span class="strike">click</span>.<br>
+        We recommend what you'll <span class="accent">actually eat</span>.</h1>
+    <p class="lede">EatWise picks healthy recipes you will really cook, instead of ordering your usual pizza.
+      It models both sides of the decision: how good a recipe is for your goal, and how tempting it is to you.</p>
+  </header>
+
+  <section class="numbers">
+    <div class="stat"><b>+20%</b><span>nutrition actually eaten vs. the most-popular recommender</span><small>183.7 vs 152.9, simulation, 50 rounds per user</small></div>
+    <div class="stat alt"><b>11.5%</b><span>of rounds end in a cheat meal, vs. 16.2% with most-popular</span><small>simulation on Food.com users</small></div>
+  </section>
+
+  <section>
+    <h2>How it works</h2>
+    <div class="steps">
+      <div class="step"><i>1</i><h3>Tell us about you</h3><p>Diet goal, your usual cheat meal, restrictions, time to cook, and 10 quick recipe ratings.</p></div>
+      <div class="step"><i>2</i><h3>Two separate scores</h3><p><b>Enrichment:</b> is it good for your goal? <b>Temptation:</b> will you actually choose it?</p></div>
+      <div class="step"><i>3</i><h3>Beat the pizza</h3><p>We rank by the nutrition you will really eat, counting the chance you skip us for your cheat meal.</p></div>
+    </div>
+  </section>
+
+  <section class="bottom">
+    <div class="data">
+      <h2>Built on real data</h2>
+      <ul>
+        <li>Food.com: 654,735 ratings by 5,095 users, 2000&ndash;2018</li>
+        <li>20,000-recipe catalog, health score per diet goal</li>
+        <li>Temporal train / validation / test split, no leakage</li>
+      </ul>
+      <p class="team">Wanying XIONG &middot; Alban VILLAIN &middot; Hicham RKAIBI &middot; Nouha SANTIR &middot; Laroche NGWA NGOH</p>
+    </div>
+    <div class="qr"><svg aria-label="QR code to the EatWise GitHub repository" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 450 450" class="segno"><path transform="scale(10)" class="qrline" stroke="#17302a" d="M2 2.5h7m1 0h3m3 0h3m1 0h1m1 0h3m1 0h1m1 0h1m1 0h4m2 0h7m-41 1h1m5 0h1m1 0h1m1 0h1m5 0h1m1 0h3m3 0h1m2 0h3m2 0h1m1 0h1m5 0h1m-41 1h1m1 0h3m1 0h1m1 0h5m7 0h5m1 0h1m2 0h2m1 0h1m1 0h1m1 0h3m1 0h1m-41 1h1m1 0h3m1 0h1m2 0h2m1 0h1m1 0h1m1 0h2m3 0h3m3 0h2m5 0h1m1 0h3m1 0h1m-41 1h1m1 0h3m1 0h1m5 0h5m1 0h3m1 0h1m2 0h2m3 0h3m1 0h1m1 0h3m1 0h1m-41 1h1m5 0h1m1 0h2m1 0h1m3 0h1m1 0h1m4 0h1m1 0h2m1 0h1m1 0h1m2 0h1m1 0h1m5 0h1m-41 1h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7m-33 1h2m3 0h3m2 0h2m1 0h1m3 0h1m1 0h2m-27 1h3m1 0h1m1 0h3m3 0h3m2 0h1m4 0h4m1 0h1m1 0h1m1 0h3m2 0h3m-40 1h5m1 0h2m1 0h1m1 0h1m1 0h1m3 0h2m2 0h1m3 0h1m1 0h5m1 0h3m1 0h2m-34 1h3m4 0h1m1 0h1m1 0h1m1 0h5m3 0h2m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m-40 1h2m1 0h2m2 0h3m3 0h1m1 0h1m3 0h1m1 0h1m2 0h1m2 0h2m2 0h7m2 0h1m-40 1h3m2 0h2m1 0h1m1 0h3m2 0h2m2 0h3m3 0h2m1 0h1m1 0h2m1 0h6m-39 1h2m2 0h1m2 0h1m1 0h5m1 0h1m2 0h4m1 0h1m1 0h5m2 0h1m1 0h2m2 0h2m-39 1h1m1 0h4m2 0h1m2 0h3m3 0h5m8 0h2m1 0h1m1 0h3m-39 1h1m3 0h1m4 0h1m2 0h2m1 0h2m1 0h1m1 0h1m4 0h1m1 0h1m5 0h2m1 0h1m-37 1h1m1 0h1m1 0h2m1 0h1m1 0h1m1 0h1m1 0h1m1 0h4m1 0h1m3 0h2m1 0h2m3 0h1m1 0h1m2 0h2m-40 1h1m3 0h2m1 0h1m4 0h2m2 0h3m1 0h2m1 0h1m4 0h1m2 0h2m1 0h7m-41 1h1m1 0h1m3 0h1m1 0h3m5 0h1m1 0h2m1 0h4m2 0h2m1 0h1m1 0h1m3 0h3m-38 1h1m1 0h3m3 0h2m1 0h3m2 0h2m3 0h1m2 0h2m4 0h1m2 0h1m1 0h2m1 0h2m-36 1h2m1 0h3m1 0h1m2 0h1m1 0h4m1 0h7m1 0h1m1 0h1m2 0h2m1 0h1m1 0h1m-41 1h1m1 0h2m1 0h1m1 0h2m1 0h1m1 0h5m1 0h3m2 0h1m5 0h1m1 0h4m1 0h1m2 0h2m-39 1h1m3 0h2m1 0h3m3 0h1m2 0h1m2 0h2m4 0h1m2 0h1m4 0h2m-36 1h4m4 0h1m1 0h1m2 0h1m7 0h4m1 0h1m3 0h2m1 0h1m1 0h1m-37 1h1m1 0h3m1 0h4m1 0h1m2 0h1m1 0h3m3 0h1m2 0h1m1 0h3m1 0h1m3 0h1m4 0h1m-40 1h1m2 0h2m3 0h2m1 0h2m1 0h2m2 0h5m1 0h2m1 0h2m1 0h1m1 0h5m2 0h1m-37 1h1m1 0h1m3 0h1m2 0h1m1 0h1m2 0h1m1 0h1m3 0h2m1 0h1m1 0h1m2 0h2m1 0h2m-37 1h2m3 0h1m7 0h1m3 0h1m3 0h1m1 0h3m1 0h1m2 0h3m3 0h2m-38 1h1m2 0h2m1 0h1m1 0h4m2 0h2m1 0h2m1 0h1m1 0h2m4 0h2m1 0h1m1 0h1m3 0h4m-41 1h1m3 0h1m3 0h3m3 0h1m4 0h2m1 0h1m1 0h1m1 0h2m2 0h1m1 0h1m3 0h3m1 0h1m-41 1h1m2 0h1m2 0h2m2 0h2m6 0h2m2 0h2m1 0h7m1 0h7m-40 1h1m1 0h1m1 0h2m5 0h1m3 0h3m2 0h1m2 0h2m2 0h1m2 0h6m1 0h1m1 0h2m-41 1h1m2 0h1m1 0h3m2 0h8m3 0h1m2 0h1m1 0h2m1 0h1m1 0h6m1 0h2m-32 1h2m2 0h3m3 0h1m2 0h3m4 0h5m3 0h2m1 0h2m-41 1h7m3 0h1m1 0h1m1 0h2m3 0h3m1 0h1m3 0h3m1 0h2m1 0h1m1 0h2m1 0h1m-40 1h1m5 0h1m2 0h1m1 0h3m1 0h4m1 0h13m3 0h2m1 0h2m-41 1h1m1 0h3m1 0h1m1 0h5m1 0h6m1 0h2m2 0h4m3 0h5m1 0h2m-40 1h1m1 0h3m1 0h1m1 0h1m2 0h1m1 0h2m2 0h1m2 0h4m1 0h1m4 0h2m1 0h1m1 0h1m1 0h4m-41 1h1m1 0h3m1 0h1m1 0h6m1 0h1m1 0h1m2 0h1m1 0h3m1 0h3m3 0h5m1 0h2m-40 1h1m5 0h1m4 0h3m1 0h4m5 0h3m1 0h1m1 0h1m1 0h2m2 0h4m-40 1h7m2 0h1m2 0h1m1 0h1m1 0h3m2 0h1m3 0h1m1 0h1m1 0h1m1 0h1m3 0h2"/></svg><p>Code on GitHub</p></div>
+  </section>
+</div>
+</body>
+</html>

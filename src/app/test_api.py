@@ -20,6 +20,8 @@ def test_onboard_then_log_interaction_is_stored(client):
     assert client.post("/log_interaction", json=body).json()["stored"] is True
 
     events = db.events_to_dataframe()
+    assert (events["session_id"] == db.ONBOARDING_SESSION).sum() == 10
+    events = events[events["session_id"] != db.ONBOARDING_SESSION].reset_index(drop=True)
     assert len(events) == 1 and events.iloc[0]["chosen_recipe_id"] == "outside_option"
     assert events.iloc[0]["shown_recipe_ids"] == ["r_1", "r_2"]
     assert client.get("/health").json()["database"] == "connected"
