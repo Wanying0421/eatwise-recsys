@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import requests
 import streamlit as st
+from src.app.recipe_cards import install_food_visuals, enrich_recipes, render_recipe_card, render_saved_recipes
 
 API_URL = os.getenv("EATWISE_API_URL", "http://localhost:8000").rstrip("/")
 GOAL_LABELS = {
@@ -39,11 +40,30 @@ def submit_choice(round_state: dict, chosen_recipe_id: str) -> None:
 
 
 st.set_page_config(page_title="EatWise", page_icon="🥗", layout="wide")
-st.title("EatWise")
-st.write("Healthy meals you'll actually want to eat.")
-user_id = st.text_input("User ID", value="u_demo").strip()
+from pathlib import Path
 
-if st.button("Get recommendations", disabled=not user_id):
+st.markdown(
+    "<style>" + Path(__file__).with_name("style.css").read_text(encoding="utf-8") + "</style>",
+    unsafe_allow_html=True,
+)
+install_food_visuals()
+st.image("docs/branding/logo.svg", width=260)
+st.markdown("""
+<section class="ew-hero ew-hero-grid">
+<div>
+<div class="ew-kicker">BEYOND THE CLICK</div>
+<h1>Made to be<br><span>actually eaten.</span></h1>
+<p>Healthy recipes you'll want to cook, instead of ordering your usual pizza.</p>
+</div>
+<div class="ew-meal-photo ew-hero-food" role="img" aria-label="Meal inspiration">
+<div class="ew-meal-tile" style="background-position:0% 50%"></div>
+<span class="ew-illustration">Meal inspiration</span>
+</div>
+</section>
+""", unsafe_allow_html=True)
+user_id = st.text_input("Your profile", value="u_demo").strip()
+
+if st.button("Get recommendations", disabled=not user_id, type="primary"):
     st.session_state.pop("recommendation_round", None)
     try:
         response = requests.get(f"{API_URL}/recommend", params={"user_id": user_id}, timeout=5)
@@ -64,11 +84,12 @@ if round_state and round_state["result"]["user_id"] == user_id:
 
     goal_label = GOAL_LABELS.get(result.get("diet_goal", "balanced"), "Your goal")
     st.caption(f"Nutrition goal · {goal_label}")
-    recipes = result["recommendations"]
+    recipes = enrich_recipes(result["recommendations"], API_URL)
+    result["recommendations"] = recipes
     if not recipes:
         st.info("No more recipes are available for this round.")
     elif any(recipe.get("cold_start") for recipe in recipes):
-        st.info("These suggestions use the model's average user profile until your preferences are learned.")
+        st.caption("Using the model average profile for this user.")
 
     with st.expander("What do the scores mean?"):
         st.write(
@@ -79,21 +100,13 @@ if round_state and round_state["result"]["user_id"] == user_id:
             "Expected nutrition uses the model's learned scale and can exceed 1."
         )
 
-    for recipe in recipes:
-        with st.container(border=True):
-            st.subheader(recipe["title"])
-            health, chance, expected = st.columns(3)
-            health_score = recipe.get("health_score")
-            p_choose = recipe.get("p_choose")
-            health.metric("Health score", f"{health_score:.2f} / 1" if health_score is not None else "—")
-            chance.metric("Chance you'll choose it", f"{p_choose:.0%}" if p_choose is not None else "—")
-            expected.metric("Expected nutrition", f"{recipe['score']:.2f}")
-            if st.button(
-                "I'll eat this",
-                key=f"choose_{recipe['recipe_id']}",
-                disabled=round_state.get("choice_result") is not None,
-            ):
-                submit_choice(round_state, recipe["recipe_id"])
+    for first_recipe in range(0, len(recipes), 2):
+        columns = st.columns(2, gap="large")
+        for offset, recipe in enumerate(recipes[first_recipe:first_recipe + 2]):
+            with columns[offset]:
+                with st.container(border=True, key=f"meal_card_{recipe['recipe_id']}"):
+                    render_recipe_card(recipe, round_state, submit_choice, user_id)
+
 
     if st.button(
         "I ate something else",
@@ -108,3 +121,6 @@ if round_state and round_state["result"]["user_id"] == user_id:
             st.success(f"{choice_label} saved to the database.")
         else:
             st.success(f"{choice_label} sent to the mock API.")
+
+
+render_saved_recipes(user_id)

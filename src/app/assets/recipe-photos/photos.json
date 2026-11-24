@@ -1,0 +1,452 @@
+{
+  "r_33671": {
+    "recipe_id": "r_33671",
+    "title": "Crock Pot Whole Chicken",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_33671.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/33/67/1/PpaBfRQmQDG7MToNnJu1_crockpot-whole-chicken-2256.jpg",
+    "status": "downloaded"
+  },
+  "r_69173": {
+    "recipe_id": "r_69173",
+    "title": "Kittencal's Italian Melt-In-Your-Mouth Meatballs",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_69173.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/69/17/3/f6nXT71TDaqam1w0sxuw_untitled-4262.jpg",
+    "status": "downloaded"
+  },
+  "r_56103": {
+    "recipe_id": "r_56103",
+    "title": "Roasted Brussels Sprouts!",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_56103.png",
+    "mime": "image/png",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/56/10/3/c6Zrly8oQ8OPBImWQBDz_BS%205%20-%20final_3.png",
+    "status": "downloaded"
+  },
+  "r_87782": {
+    "recipe_id": "r_87782",
+    "title": "Greek Potatoes (Oven-Roasted and Delicious!)",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_87782.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/87/78/2/GvYCvLdzQb2AyElhhEou_batch23-7123.jpg",
+    "status": "downloaded"
+  },
+  "r_28148": {
+    "recipe_id": "r_28148",
+    "title": "Oven-Fried Chicken Chimichangas",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_28148.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/28/14/8/Ew9disSrTws0LLBWlpbQ_0S9A2424.jpg",
+    "status": "downloaded"
+  },
+  "r_32204": {
+    "recipe_id": "r_32204",
+    "title": "&quot;Whatever Floats Your Boat&quot; Brownies!",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_32204.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/32/20/4/yX79JawzR3CHcGEGWh4I_0S9A5678.jpg",
+    "status": "downloaded"
+  },
+  "r_43509": {
+    "recipe_id": "r_43509",
+    "title": "Crumb Topped Banana Muffins",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_43509.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/43/50/9/1eW291d3QG2kKUHfRgon_crumblemuffins2%20(1%20of%201).jpg",
+    "status": "downloaded"
+  },
+  "r_8739": {
+    "recipe_id": "r_8739",
+    "title": "Wholly Guacamole",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_8739.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/87/39/zuFHZZQnSTepkWu1Fk41_WG%205%20-%20final_3.jpg",
+    "status": "downloaded"
+  },
+  "r_39087": {
+    "recipe_id": "r_39087",
+    "title": "Creamy Cajun Chicken Pasta",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_39087.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/39/08/7/VPeSMiYHRce4BWsyj7Nl_0S9A5582.jpg",
+    "status": "downloaded"
+  },
+  "r_30358": {
+    "recipe_id": "r_30358",
+    "title": "Perfect Pasta With No Watching and No Sweating",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_30358.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/30/35/8/BPbwoHgjQEaTlodpoTwQ_No%20Watch%20Pasta%20Final%20Dish%20Overhead.jpg",
+    "status": "downloaded"
+  },
+  "r_118761": {
+    "recipe_id": "r_118761",
+    "title": "Microwave Poached Eggs",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_118761.png",
+    "mime": "image/png",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/11/87/61/d8pqdsMSm3oitqe0cE2Q_MPE%205%20-%20final_3%20-%20horizontal.png",
+    "status": "downloaded"
+  },
+  "r_74730": {
+    "recipe_id": "r_74730",
+    "title": "Zesty Oven Baked Fries",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_74730.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/74/73/0/Xs4Rtp3zQMiY8LtR3aJA_ZF%204%20-%20final_2.jpg",
+    "status": "downloaded"
+  },
+  "r_66596": {
+    "recipe_id": "r_66596",
+    "title": "Kittencal's Famous Greek Salad",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_66596.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/66/59/6/UbR6JLoqSWOnHGkUd9Q7_DSC02040.jpg",
+    "status": "downloaded"
+  },
+  "r_74086": {
+    "recipe_id": "r_74086",
+    "title": "Nutella Hot Chocolate",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_74086.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/74/08/6/xGrHamBOSu6kf5rV4uxi_Nutella%20Hot%20Chocolate_final%201.jpg",
+    "status": "downloaded"
+  },
+  "r_71373": {
+    "recipe_id": "r_71373",
+    "title": "Country White Bread or Dinner Rolls (Bread Machine)",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_71373.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/71/37/3/picRqcale.jpg",
+    "status": "downloaded"
+  },
+  "r_101104": {
+    "recipe_id": "r_101104",
+    "title": "Libby's Famous Pumpkin Pie",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_101104.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/10/11/04/s9avqw03QNSYW1su7goo_l11500.jpg",
+    "status": "downloaded"
+  },
+  "r_106251": {
+    "recipe_id": "r_106251",
+    "title": "Roasted Cauliflower &amp; 16 Roasted Cloves of Garlic",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_106251.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/10/62/51/D9l5R78tQDajxdSnMhEO_DSC_1005.jpg",
+    "status": "downloaded"
+  },
+  "r_116849": {
+    "recipe_id": "r_116849",
+    "title": "Kittencal's Famous Caesar Salad",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_116849.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/11/68/49/picQXPI7E.jpg",
+    "status": "downloaded"
+  },
+  "r_29679": {
+    "recipe_id": "r_29679",
+    "title": "Reeses Squares - 5 Ingredients &amp; No Bake (Reese's)",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_29679.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/29/67/9/J1stgzFRTqkYn2HpK1Kn_RS%207%20-%20final_4.jpg",
+    "status": "downloaded"
+  },
+  "r_108522": {
+    "recipe_id": "r_108522",
+    "title": "Grilled Cheese, Diner Style",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_108522.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/10/85/22/dAngu0ifTDe2Ao3k4LuJ_DGC%206%20-%20final_4.jpg",
+    "status": "downloaded"
+  },
+  "r_83524": {
+    "recipe_id": "r_83524",
+    "title": "Frizzled Cabbage",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_83524.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/83/52/4/Ss3EaKrpSQSIkKYwojQ5_cooked%20cabbage.JPG",
+    "status": "downloaded"
+  },
+  "r_26306": {
+    "recipe_id": "r_26306",
+    "title": "Copycat  Green Giant Niblets Corn in Butter Sauce",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_26306.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/26/30/6/picXc4qQh.jpg",
+    "status": "downloaded"
+  },
+  "r_63689": {
+    "recipe_id": "r_63689",
+    "title": "My Family's Favorite Sloppy Joes (Pizza Joes)",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_63689.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/63/68/9/omzyoNv4TbqKCfkCXhax_sloppy%20joe.jpg3.jpg",
+    "status": "downloaded"
+  },
+  "r_59336": {
+    "recipe_id": "r_59336",
+    "title": "Tzatziki",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_59336.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/59/33/6/hmwWVAcBS5SiUIltTF3V_Tzaziki31Dec2018.jpg",
+    "status": "downloaded"
+  },
+  "r_52035": {
+    "recipe_id": "r_52035",
+    "title": "Oreo Balls",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_52035.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/52/03/5/tVR1tbsS069Ay1YFTLIA_0S9A6681.jpg",
+    "status": "downloaded"
+  },
+  "r_78579": {
+    "recipe_id": "r_78579",
+    "title": "Pan Release, Professional Pan Coating (Better Than Pam Spray!)",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_78579.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/78/57/9/pic55DGrH.jpg",
+    "status": "downloaded"
+  },
+  "r_27144": {
+    "recipe_id": "r_27144",
+    "title": "Chocolate! Chocolate! Chocolate! Bundt Cake With Chocolate Glaze",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_27144.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/27/14/4/YSWmkLQtRpinfqX46cc0_1choccake3.jpg",
+    "status": "downloaded"
+  },
+  "r_9272": {
+    "recipe_id": "r_9272",
+    "title": "Wonderful Salsa",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_9272.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/92/72/57kV2MbdSregy8TZfkHj_batch23-6580.jpg",
+    "status": "downloaded"
+  },
+  "r_98724": {
+    "recipe_id": "r_98724",
+    "title": "Simple Tomato Sandwich",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_98724.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/98/72/4/fqgNSlebQaiegGvOdIMo_DSC05725-2.jpg",
+    "status": "downloaded"
+  },
+  "r_121490": {
+    "recipe_id": "r_121490",
+    "title": "Strawberries &amp; Cream Bread (Strawberry or Blueberry)",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_121490.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/12/14/90/pic9C0SPt.jpg",
+    "status": "downloaded"
+  },
+  "r_8782": {
+    "recipe_id": "r_8782",
+    "title": "Roast \"Sticky\" Chicken",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_8782.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/87/82/xUKlcnrfSAWCxKVcgA0F_RSC%205%20-%20final_3.jpg",
+    "status": "downloaded"
+  },
+  "r_42169": {
+    "recipe_id": "r_42169",
+    "title": "Jumbo Shrimp Parmesan",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_42169.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/42/16/9/7e9h0rmqQ2efo55x5JLo_JSP%204%20-%20final_2.jpg",
+    "status": "downloaded"
+  },
+  "r_107997": {
+    "recipe_id": "r_107997",
+    "title": "4 Minute Spicy Garlic Shrimp",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_107997.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/10/79/97/picSxulFo.jpg",
+    "status": "downloaded"
+  },
+  "r_28603": {
+    "recipe_id": "r_28603",
+    "title": "Halloween Party Treat (Candy Corn and Peanut Mix)",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_28603.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/28/60/3/picFmNBQ9.jpg",
+    "status": "downloaded"
+  },
+  "r_96111": {
+    "recipe_id": "r_96111",
+    "title": "The Original Rice Krispies Treats Squares",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_96111.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/96/11/1/kW30BWqlSDqbsogp83LK_untitled-1804.jpg",
+    "status": "downloaded"
+  },
+  "r_21761": {
+    "recipe_id": "r_21761",
+    "title": "Brussels Sprouts in Garlic Butter",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_21761.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/21/76/1/rZ8Gw5E2RTqeRLHp8cWT_DSC_0314.JPG",
+    "status": "downloaded"
+  },
+  "r_65340": {
+    "recipe_id": "r_65340",
+    "title": "Buttery Bread Machine Rolls",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_65340.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/65/34/0/LdS3flAmS1m3bqNnldxM_untitled-0835.jpg",
+    "status": "downloaded"
+  },
+  "r_73825": {
+    "recipe_id": "r_73825",
+    "title": "Why-I-Joined-Zaar Carrot Cake",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_73825.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/73/82/5/VIfjsbVmSubdAsbjKPXX_0S9A1692.jpg",
+    "status": "downloaded"
+  },
+  "r_71933": {
+    "recipe_id": "r_71933",
+    "title": "Best Baked Potato",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_71933.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/71/93/3/8TPDYY1TuWLsnZhqUkbb_0S9A9111.jpg",
+    "status": "downloaded"
+  },
+  "r_66241": {
+    "recipe_id": "r_66241",
+    "title": "Buttermilk Pancakes",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_66241.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/66/24/1/CiPfUQpLROOV2Bedo79z_buttermilk%20pancakes%2066241-7.jpg",
+    "status": "downloaded"
+  },
+  "r_52488": {
+    "recipe_id": "r_52488",
+    "title": "Mean Guy's General Tso's Chicken",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_52488.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/52/48/8/igLalMXRQ2REYTyhFsFj_DSC_4702.jpg",
+    "status": "downloaded"
+  },
+  "r_92072": {
+    "recipe_id": "r_92072",
+    "title": "Monterey Chicken Rolls",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_92072.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/92/07/2/picCoJWgG.jpg",
+    "status": "downloaded"
+  },
+  "r_113299": {
+    "recipe_id": "r_113299",
+    "title": "Peanut Butter Cup Cookies (Tarts)",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_113299.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/11/32/99/nugKJImSNeBXVpBnlfoE_PBCC%207%20final%20-%20reeses%20peanut%20butter%20cookie.jpg",
+    "status": "downloaded"
+  },
+  "r_73488": {
+    "recipe_id": "r_73488",
+    "title": "Individual Cream Cheese Danish",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_73488.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/73/48/8/picPiJh2w.jpg",
+    "status": "downloaded"
+  },
+  "r_34011": {
+    "recipe_id": "r_34011",
+    "title": "Cajun Style Oven Fries",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_34011.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/34/01/1/picg6ZsNa.jpg",
+    "status": "downloaded"
+  },
+  "r_155018": {
+    "recipe_id": "r_155018",
+    "title": "Pan-Roasted Broccoli",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_155018.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/15/50/18/OFEkqju8TS6cOLve3aNC_pan%20roasted%20broccoli%20SITE-1.jpg",
+    "status": "downloaded"
+  },
+  "r_105670": {
+    "recipe_id": "r_105670",
+    "title": "Bacon-Wrapped Jalapeno Poppers",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_105670.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/10/56/70/TJtM5eDTcKvwf0qh3vUe_BWJP%204%20-%20final_2.jpg",
+    "status": "downloaded"
+  },
+  "r_177558": {
+    "recipe_id": "r_177558",
+    "title": "Oven-Roasted Corn on the Cob",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_177558.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/17/75/58/piccO7bXI.jpg",
+    "status": "downloaded"
+  },
+  "r_67256": {
+    "recipe_id": "r_67256",
+    "title": "Best Ever Banana Cake With Cream Cheese Frosting",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_67256.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/67/25/6/ErcPhaBVS2OMnh07iiZf_banana-cake-with-cream-cheese-frosting-08.jpg",
+    "status": "downloaded"
+  },
+  "r_82102": {
+    "recipe_id": "r_82102",
+    "title": "Kittencal's Moist Cheddar-Garlic Oven Fried Chicken Breast",
+    "metadata_source": "https://huggingface.co/datasets/untitledwebsite123/food-recipes",
+    "file": "r_82102.jpg",
+    "mime": "image/jpeg",
+    "image_url": "https://img.sndimg.com/food/image/upload/w_555,h_416,c_fit,fl_progressive,q_95/v1/img/recipes/82/10/2/C3VxQIrFT1aDvMUykuA0_0S9A5607.jpg",
+    "status": "downloaded"
+  }
+}
