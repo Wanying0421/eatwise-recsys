@@ -1,8 +1,134 @@
+import json
 import os
+from pathlib import Path
+import pandas as pd
 import torch
+from src.data.db import events_to_dataframe, get_user
+from src.data.restrictions import allowed
 from src.model.model import EatWiseModel
 
 _CACHE = {}
+_RESOURCES_CACHE = {}
+
+GOAL_TO_ENRICHMENT_COL = {
+    "balanced": "enrichment",
+    "weight_loss": "enrichment_weight_loss",
+    "muscle_gain": "enrichment_muscle_gain",
+    "low_sodium": "enrichment_low_sodium",
+}
+
+
+def _load_serving_resources(
+    recipes_path="data/processed/recipes.parquet",
+    cheat_meals_path="data/processed/cheat_meals.json",
+):
+    key = (os.path.abspath(recipes_path), os.path.abspath(cheat_meals_path))
+    if key in _RESOURCES_CACHE:
+        return _RESOURCES_CACHE[key]
+
+    recipes_df = pd.read_parquet(recipes_path)
+    recipes_by_id = recipes_df.set_index("recipe_id", drop=False)
+
+    cheat_meal_map = {}
+    if os.path.exists(cheat_meals_path):
+        with open(cheat_meals_path, "r", encoding="utf-8") as f:
+            for item in json.load(f):
+                if "key" in item and "enrichment" in item:
+                    cheat_meal_map[str(item["key"])] = float(item["enrichment"])
+
+    resources = {
+        "recipes_df": recipes_df,
+        "recipes_by_id": recipes_by_id,
+        "cheat_meal_map": cheat_meal_map,
+    }
+    _RESOURCES_CACHE[key] = resources
+    return resources
+
+
+def _resolve_goal_enrichment_map(recipes_by_id, diet_goal, fallback_map, recipe_to_idx):
+    col = GOAL_TO_ENRICHMENT_COL.get(diet_goal, "enrichment")
+    if col not in recipes_by_id.columns:
+        col = "enrichment"
+
+    result = {}
+    for rid, r_idx in recipe_to_idx.items():
+        if rid in recipes_by_id.index:
+            val = recipes_by_id.at[rid, col]
+            if pd.notna(val):
+                result[int(r_idx)] = float(val)
+                continue
+        result[int(r_idx)] = float(fallback_map.get(int(r_idx), 0.0))
+    return result
+
+
+def _resolve_outside_enrichment(user_profile, context, cheat_meal_map, default_outside):
+    if isinstance(context, dict) and context.get("outside_enrichment") is not None:
+        return float(context["outside_enrichment"])
+
+    cheat_key = None
+    if isinstance(context, dict) and context.get("cheat_meal_type"):
+        cheat_key = str(context["cheat_meal_type"])
+    elif isinstance(user_profile, dict) and user_profile.get("cheat_meal_type"):
+        cheat_key = str(user_profile["cheat_meal_type"])
+
+    if cheat_key and cheat_key in cheat_meal_map:
+        return float(cheat_meal_map[cheat_key])
+
+    return float(default_outside)
+
+
+def _get_chosen_recipe_ids(user_id, db_url=None):
+    try:
+        df = events_to_dataframe(url=db_url)
+    except Exception:
+        return set()
+
+    if df.empty or "user_id" not in df.columns or "chosen_recipe_id" not in df.columns:
+        return set()
+
+    user_events = df[df["user_id"] == user_id]
+    if "session_id" in user_events.columns:
+        user_events = user_events[user_events["session_id"] != "onboarding"]
+
+    chosen = set()
+    for val in user_events["chosen_recipe_id"].dropna():
+        s = str(val)
+        if s and s != "outside_option":
+            chosen.add(s)
+    return chosen
+
+
+def _apply_profile_filters(candidate_ids, user_profile, context, recipes_df, recipes_by_id):
+    restrictions = []
+    max_minutes = None
+    disliked = []
+
+    if isinstance(user_profile, dict):
+        restrictions = list(user_profile.get("restrictions") or [])
+        max_minutes = user_profile.get("max_minutes")
+        disliked = list(user_profile.get("disliked_ingredients") or [])
+
+    if isinstance(context, dict):
+        if "restrictions" in context and context["restrictions"] is not None:
+            restrictions = list(context["restrictions"])
+        if "max_minutes" in context and context["max_minutes"] is not None:
+            max_minutes = context["max_minutes"]
+        if "disliked_ingredients" in context and context["disliked_ingredients"] is not None:
+            disliked = list(context["disliked_ingredients"])
+
+    valid_ids = [rid for rid in candidate_ids if rid in recipes_by_id.index]
+    if not valid_ids:
+        return []
+
+    sub_df = recipes_df[recipes_df["recipe_id"].isin(valid_ids)]
+    mask = allowed(
+        sub_df,
+        restrictions=restrictions,
+        max_minutes=max_minutes,
+        disliked=disliked,
+    )
+    allowed_set = set(sub_df.loc[mask, "recipe_id"].tolist())
+    return [rid for rid in valid_ids if rid in allowed_set]
 
 
 def load_trained_model(checkpoint_path="models/best_model.pt", device=None):
@@ -29,12 +155,14 @@ def load_trained_model(checkpoint_path="models/best_model.pt", device=None):
     )
     model.load_state_dict(checkpoint["model_state_dict"])
 
-    # Extra row = the "average user", used for users the model has never seen
-    # (e.g. new users from /onboard) instead of silently reusing user 0.
     with torch.no_grad():
         for name in ("user_enrichment", "user_temptation", "lambda_f_raw", "lambda_c_raw"):
             w = getattr(model, name).weight
-            setattr(model, name, torch.nn.Embedding.from_pretrained(torch.cat([w, w.mean(0, keepdim=True)]), freeze=True))
+            setattr(
+                model,
+                name,
+                torch.nn.Embedding.from_pretrained(torch.cat([w, w.mean(0, keepdim=True)]), freeze=True),
+            )
     model.to(device)
     model.eval()
 
@@ -51,7 +179,16 @@ def load_trained_model(checkpoint_path="models/best_model.pt", device=None):
     return bundle
 
 
-def predict(user_id, candidate_recipe_ids, context=None, top_n=10, checkpoint_path="models/best_model.pt"):
+def predict(
+    user_id,
+    candidate_recipe_ids,
+    context=None,
+    top_n=10,
+    checkpoint_path="models/best_model.pt",
+    db_url=None,
+    recipes_path="data/processed/recipes.parquet",
+    cheat_meals_path="data/processed/cheat_meals.json",
+):
     if not candidate_recipe_ids:
         return []
 
@@ -60,27 +197,59 @@ def predict(user_id, candidate_recipe_ids, context=None, top_n=10, checkpoint_pa
     device = bundle["device"]
     user_to_idx = bundle["user_to_idx"]
     recipe_to_idx = bundle["recipe_to_idx"]
-    recipe_enrichment_map = bundle["recipe_enrichment_map"]
+    fallback_enrichment_map = bundle["recipe_enrichment_map"]
     default_outside = bundle["default_outside_enrichment"]
 
-    # Unknown recipes are skipped (never mapped to recipe 0).
-    candidate_recipe_ids = [rid for rid in candidate_recipe_ids if rid in recipe_to_idx]
-    if not candidate_recipe_ids:
+    resources = _load_serving_resources(recipes_path=recipes_path, cheat_meals_path=cheat_meals_path)
+    recipes_df = resources["recipes_df"]
+    recipes_by_id = resources["recipes_by_id"]
+    cheat_meal_map = resources["cheat_meal_map"]
+
+    known_candidates = [rid for rid in candidate_recipe_ids if rid in recipe_to_idx]
+    if not known_candidates:
         return []
+
+    user_profile = None
+    try:
+        user_profile = get_user(user_id, url=db_url)
+    except Exception:
+        user_profile = None
+
+    chosen_ids = _get_chosen_recipe_ids(user_id, db_url=db_url)
+    filtered_ids = [rid for rid in known_candidates if rid not in chosen_ids]
+    filtered_ids = _apply_profile_filters(filtered_ids, user_profile, context, recipes_df, recipes_by_id)
+    if not filtered_ids:
+        return []
+
+    diet_goal = None
+    if isinstance(context, dict) and context.get("diet_goal"):
+        diet_goal = context["diet_goal"]
+    elif isinstance(user_profile, dict) and user_profile.get("diet_goal"):
+        diet_goal = user_profile["diet_goal"]
+
+    goal_enrichment_map = _resolve_goal_enrichment_map(
+        recipes_by_id=recipes_by_id,
+        diet_goal=diet_goal,
+        fallback_map=fallback_enrichment_map,
+        recipe_to_idx=recipe_to_idx,
+    )
+    outside_val = _resolve_outside_enrichment(
+        user_profile=user_profile,
+        context=context,
+        cheat_meal_map=cheat_meal_map,
+        default_outside=default_outside,
+    )
+
     cold_start = user_id not in user_to_idx
     u_idx_val = bundle["mean_user_idx"] if cold_start else user_to_idx[user_id]
-    n_candidates = len(candidate_recipe_ids)
+    n_candidates = len(filtered_ids)
 
     user_tensor = torch.full((n_candidates,), int(u_idx_val), dtype=torch.long, device=device)
-    recipe_indices_list = [int(recipe_to_idx[rid]) for rid in candidate_recipe_ids]
+    recipe_indices_list = [int(recipe_to_idx[rid]) for rid in filtered_ids]
     recipe_tensor = torch.tensor(recipe_indices_list, dtype=torch.long, device=device)
 
-    nutr_list = [float(recipe_enrichment_map.get(r_idx, 0.0)) for r_idx in recipe_indices_list]
+    nutr_list = [float(goal_enrichment_map.get(r_idx, 0.0)) for r_idx in recipe_indices_list]
     nutr_tensor = torch.tensor(nutr_list, dtype=torch.float32, device=device)
-
-    outside_val = default_outside
-    if isinstance(context, dict) and "outside_enrichment" in context and context["outside_enrichment"] is not None:
-        outside_val = float(context["outside_enrichment"])
     outside_tensor = torch.full((n_candidates,), outside_val, dtype=torch.float32, device=device)
 
     with torch.no_grad():
@@ -93,7 +262,7 @@ def predict(user_id, candidate_recipe_ids, context=None, top_n=10, checkpoint_pa
 
     scored_items = []
     for rid, score_val, p_val, enr_val, temp_val in zip(
-        candidate_recipe_ids, scores, p_chooses, enrichments, temptations
+        filtered_ids, scores, p_chooses, enrichments, temptations
     ):
         scored_items.append({
             "recipe_id": rid,
