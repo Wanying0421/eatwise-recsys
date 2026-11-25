@@ -243,3 +243,6 @@ def onboarding_options() -> dict:
         "cheat_meals": meals,
         "restrictions": list(RESTRICTIONS),
     }
+
+from src.app.recipe_library_api import router as recipe_library_router
+app.include_router(recipe_library_router)

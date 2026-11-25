@@ -1,225 +1,245 @@
-from pathlib import Path
-import base64
-import re
+"""Recipe cards, a searchable catalogue and a durable recipe book."""
+from html import escape
+from math import isfinite
 
-from PIL import Image
 import requests
 import streamlit as st
 
-ASSET = Path(__file__).parent / "assets" / "meal-gallery.png"
-
-
-@st.cache_data(show_spinner=False)
-def photo_asset(stamp):
-    with Image.open(ASSET) as image:
-        ratio = image.width / image.height
-        kind = image.format
-    mime = {"JPEG": "image/jpeg", "WEBP": "image/webp"}.get(kind, "image/png")
-    encoded = base64.b64encode(ASSET.read_bytes()).decode("ascii")
-    return encoded, ratio, mime
+from src.app.auto_recipe_photos import photo_html
+from src.app.gourmand_visual import (open_recipe, recipe_source_url, render_scores,
+                                     section, title_text)
+from src.app import recipe_book_client as bookmarks
 
 
 def install_food_visuals():
-    encoded, ratio, mime = photo_asset(ASSET.stat().st_mtime_ns)
-    st.markdown(f"""
-<style>
-.ew-meal-photo {{
-    position:relative;aspect-ratio:16/9;max-height:220px;
-    overflow:hidden;border-radius:15px;
-    background:#DCEBDD;margin-bottom:17px;
-}}
-.ew-meal-tile {{
-    position:absolute;left:0;right:0;top:50%;aspect-ratio:{ratio};
-    transform:translateY(-50%);
-    background-image:url("data:{mime};base64,{encoded}");
-    background-size:300% 300%;background-repeat:no-repeat;
-}}
-[class*="st-key-meal_card_"] {{
-    background:#FFFDFA;border-radius:20px;
-    box-shadow:0 5px 18px #17302a08;
-}}
-.ew-illustration {{
-    position:absolute;right:10px;bottom:10px;
-    border-radius:20px;padding:4px 9px;
-    background:#fffdf4ed;color:#526758;font-size:10px;
-}}
-.ew-photo-rank {{
-    position:absolute;left:10px;top:10px;
-    padding:5px 10px;border-radius:20px;
-    background:#FBF7EF;color:#1F6F4A;
-    font-size:12px;font-weight:700;
-}}
-.ew-hero-grid {{
-    display:grid;grid-template-columns:1.15fr 1fr;
-    align-items:center;gap:30px;padding:26px 32px;
-}}
-.ew-hero-grid::after {{display:none;}}
-.ew-hero-grid h1 {{font-size:44px;}}
-.ew-hero-food {{max-height:230px;margin:0;}}
-@media (max-width:760px) {{
-    .ew-hero-grid {{grid-template-columns:1fr;}}
-    .ew-hero-food {{display:none;}}
-}}
-</style>
-""", unsafe_allow_html=True)
-
-
-def photo_index(title):
-    # Choix visuel uniquement : aucune influence sur le modele.
-    rules = [
-        (r"\b(chocolate|brownie|brownies|cocoa)\b", 7),
-        (r"\bguacamole\b", 4),
-        (r"\b(meatball|meatballs)\b", 1),
-        (r"\b(soup|chowder|broth)\b", 6),
-        (r"\b(pasta|spaghetti|fettuccine|noodles|lasagna|macaroni)\b", 2),
-        (r"\b(chicken|turkey)\b", 0),
-        (r"\b(egg|eggs|omelet|omelette)\b", 5),
-        (r"\b(salad|bowl|vegetarian)\b", 3),
-    ]
-    return next(
-        (index for pattern, index in rules
-         if re.search(pattern, title.casefold())),
-        8,
-    )
-
-
-def show_photo(recipe_id, rank):
-    from src.app.auto_recipe_photos import render_photo
-    render_photo(recipe_id, rank)
+    """Compatibility entry point; all visual rules now live in style.css."""
 
 
 def enrich_recipes(recipes, api_url):
     cache = st.session_state.setdefault("recipe_metadata", {})
-    missing = [
-        recipe["recipe_id"] for recipe in recipes
-        if recipe["recipe_id"] not in cache
-    ]
-    if missing:
+    missing = [r["recipe_id"] for r in recipes if r["recipe_id"] not in cache]
+    for start in range(0, len(missing), 50):
         try:
-            response = requests.get(
-                f"{api_url}/recipe-details",
-                params=[("recipe_ids", rid) for rid in missing],
-                timeout=5,
-            )
+            response = requests.get(api_url + "/recipe-details",
+                params=[("recipe_ids", rid) for rid in missing[start:start + 50]], timeout=10)
             response.raise_for_status()
-            cache.update({
-                recipe["recipe_id"]: recipe
-                for recipe in response.json()["recipes"]
-            })
-        except (requests.RequestException, ValueError):
-            st.warning(
-                "Recipe details could not be loaded. "
-                "Try getting recommendations again."
-            )
-    # Les scores du modele sont conserves lors de l'ajout des details.
-    return [
-        {**cache.get(recipe["recipe_id"], {}), **recipe}
-        for recipe in recipes
-    ]
+            cache.update({r["recipe_id"]: r for r in response.json()["recipes"]})
+        except (requests.RequestException, ValueError, KeyError):
+            st.warning("Some recipe details could not be loaded. Please try again.")
+            break
+    return [{**cache.get(r["recipe_id"], {}), **r} for r in recipes]
 
 
-def saved_book(user_id):
-    return (
-        st.session_state
-        .setdefault("saved_by_user", {})
-        .setdefault(user_id, {})
-    )
+def _book(user_id, refresh=False):
+    if not user_id:
+        return None
+    try:
+        bookmarks.migrate_session_book(user_id)
+        return bookmarks.read_book(user_id, refresh=refresh)
+    except (requests.RequestException, ValueError, KeyError):
+        st.warning("Your recipe book could not be loaded. Check the API and try again.")
+        return None
 
 
-def display_title(title):
-    title = str(title or "Recipe").strip()
-    return title[:1].upper() + title[1:]
-
-
-def render_recipe_card(recipe, round_state, submit_choice, user_id):
+def _save_button(recipe, user_id, scope="card", book=None):
     rid = recipe["recipe_id"]
-    rank = next(
-        (
-            index for index, row in enumerate(
-                round_state["result"]["recommendations"], 1
-            )
-            if row["recipe_id"] == rid
-        ),
-        1,
-    )
-    show_photo(recipe["recipe_id"], rank)
-    st.subheader(display_title(recipe["title"]))
-
-    minutes = recipe.get("minutes")
-    st.caption(
-        f"{int(minutes)} min"
-        if minutes and minutes > 0
-        else "Cooking time not specified"
-    )
-
-    health, chance, expected = st.columns(3)
-    h = recipe.get("health_score")
-    p = recipe.get("p_choose")
-    health.metric("Health score", f"{h:.2f} / 1" if h is not None else "\u2014")
-    chance.metric("Chance you'll choose it", f"{p:.0%}" if p is not None else "\u2014")
-    expected.metric("Expected nutrition", f"{recipe['score']:.2f}")
-
-    with st.expander("Ingredients & nutrition"):
-        ingredients = recipe.get("ingredients") or []
-        if ingredients:
-            st.markdown("\n".join("- " + str(item) for item in ingredients))
-        else:
-            st.caption("Ingredients not provided.")
-
-        calories, protein = st.columns(2)
-        kcal = recipe.get("calories")
-        grams = recipe.get("protein")
-        calories.metric(
-            "Calories",
-            f"{kcal:.0f} kcal" if kcal is not None else "\u2014",
-        )
-        protein.metric(
-            "Protein",
-            f"{grams:.1f} g" if grams is not None else "\u2014",
-        )
-
-    choose_col, save_col = st.columns([2, 1])
-    with choose_col:
-        if st.button(
-            "I'll eat this",
-            key=f"choose_{rid}",
-            type="primary",
-            use_container_width=True,
-            disabled=round_state.get("choice_result") is not None,
-        ):
-            submit_choice(round_state, rid)
-
-    with save_col:
-        book = saved_book(user_id)
-        if st.button(
-            "Unsave" if rid in book else "Save recipe",
-            key=f"save_{user_id}_{rid}",
-            use_container_width=True,
-        ):
-            if rid in book:
-                del book[rid]
+    if book is None:
+        book = _book(user_id)
+    saved = book is not None and rid in book
+    label = "Remove" if saved and scope == "book" else "Saved recipe" if saved else "Save recipe"
+    if st.button(label, key=f"save_{scope}_{user_id}_{rid}", use_container_width=True,
+                 disabled=book is None, help="Remove from your recipe book" if saved else "Keep in Saved recipes"):
+        try:
+            if saved:
+                bookmarks.remove(user_id, rid)
             else:
-                book[rid] = dict(recipe)
+                bookmarks.save(user_id, rid)
+            st.rerun()
+        except (requests.RequestException, ValueError):
+            st.error("This change could not be saved. Please try again.")
+
+
+def _nutrition(recipe):
+    fields = [("calories", "Energy", "kcal"), ("protein", "Protein", "g"),
+              ("fat", "Fat", "g"), ("carbohydrates", "Carbohydrates", "g"),
+              ("sugar", "Sugar", "g"), ("sodium", "Sodium", "mg")]
+    items = []
+    for key, label, unit in fields:
+        try:
+            value = float(recipe[key])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if isfinite(value):
+            items.append(f"{label}: **{value:g} {unit}**")
+    if items:
+        st.markdown("  \n".join(items))
+        st.caption("Values supplied by the recipe catalogue.")
+    else:
+        st.caption("Nutritional values were not provided for this recipe.")
+
+
+def _ingredients(recipe):
+    ingredients = recipe.get("ingredients") or []
+    st.markdown("\n".join("- " + str(item) for item in ingredients) or "Ingredients not provided.")
+
+
+def _photo(recipe_id, title):
+    st.markdown('<div class="ew-photo-frame">' + photo_html(recipe_id, title) + '</div>', unsafe_allow_html=True)
+
+
+def render_recipe_card(recipe, round_state, submit_choice, user_id, usual=None):
+    rid = recipe["recipe_id"]
+    title = title_text(recipe.get("title"))
+    _photo(rid, title)
+    st.markdown('<h3 class="ew-card-title">' + escape(title) + '</h3>', unsafe_allow_html=True)
+    minutes = recipe.get("minutes")
+    if minutes and minutes > 0:
+        st.markdown(f'<span class="ew-time">{int(minutes)} min</span>', unsafe_allow_html=True)
+    render_scores(recipe)
+    with st.expander("Ingredients & nutrition"):
+        _ingredients(recipe)
+        _nutrition(recipe)
+        score = recipe.get("score")
+        if score is not None:
+            st.caption(f"Expected nutrition: {score:.2f}. Model scale; this value can exceed 1.")
+    choose, save = st.columns([1.7, 1])
+    with choose:
+        if st.button("I'll eat this", type="primary", key=f"choose_{rid}", use_container_width=True,
+                     disabled=round_state.get("choice_result") is not None):
+            submit_choice(round_state, rid)
+    with save:
+        _save_button(recipe, user_id)
+    st.button("View full recipe", key=f"open_{rid}", on_click=open_recipe, args=(rid,),
+              use_container_width=True)
+
+
+def _library_tile(recipe, user_id, scope, book):
+    rid = recipe["recipe_id"]
+    title = title_text(recipe.get("title"))
+    with st.container(border=True, key=f"library_card_{scope}_{rid}"):
+        _photo(rid, title)
+        st.markdown('<h3 class="ew-card-title">' + escape(title) + '</h3>', unsafe_allow_html=True)
+        minutes = recipe.get("minutes")
+        if minutes and minutes > 0:
+            st.caption(f"{int(minutes)} min")
+        view, save = st.columns([1.25, 1])
+        with view:
+            st.button("View recipe", key=f"view_{scope}_{rid}", on_click=open_recipe, args=(rid,),
+                      type="primary", use_container_width=True)
+        with save:
+            _save_button(recipe, user_id, scope=scope, book=book)
+
+
+def render_catalog(api_url, user_id):
+    rid = st.session_state.get("ew_open_recipe_id")
+    if rid:
+        render_detail(api_url, user_id, rid)
+        return
+    section("Something delicious is waiting.", "Explore recipes, discover ingredients and find your next favourite.", "THE RECIPE COLLECTION")
+    with st.form("ew_catalog_search"):
+        text, time = st.columns([2.5, 1])
+        with text:
+            search = st.text_input("Find a recipe", placeholder="Chicken, potatoes, spinach…", max_chars=100, key="ew_catalog_query")
+        with time:
+            minutes = st.selectbox("Ready in", [None, 15, 30, 45, 60],
+                format_func=lambda value: "Any cooking time" if value is None else f"Up to {value} min",
+                key="ew_catalog_minutes")
+        profile_filters = st.checkbox("Use my profile's preferences", value=True, key="ew_catalog_profile")
+        if st.form_submit_button("Explore recipes", type="primary"):
+            st.session_state["ew_catalog_page"] = 1
+    signature = (search, minutes, profile_filters, user_id)
+    if st.session_state.get("ew_catalog_signature") != signature:
+        st.session_state["ew_catalog_signature"] = signature
+        st.session_state["ew_catalog_page"] = 1
+    page = st.session_state.setdefault("ew_catalog_page", 1)
+    params = {"q": search, "page": page, "page_size": 12,
+              "profile_filters": profile_filters}
+    if user_id:
+        params["user_id"] = user_id
+    if minutes is not None:
+        params["max_minutes"] = minutes
+    try:
+        response = requests.get(api_url + "/catalog", params=params, timeout=20)
+        response.raise_for_status()
+        data = response.json()
+    except (requests.RequestException, ValueError):
+        st.error("The recipe collection could not be loaded. Check the API and try again.")
+        return
+    st.caption(f"{data['total']:,} recipes found" + (" · Profile preferences applied" if data.get("profile_filters_applied") else ""))
+    recipes = data["recipes"]
+    if not recipes:
+        st.info("No recipes match this search. Try another dish or a different cooking time.")
+    book = _book(user_id)
+    for start in range(0, len(recipes), 3):
+        columns = st.columns(3, gap="medium")
+        for offset, recipe in enumerate(recipes[start:start + 3]):
+            with columns[offset]:
+                _library_tile(recipe, user_id, "catalog", book)
+    total_pages = max(1, (data["total"] + 11) // 12)
+    previous, caption, following = st.columns([1, 2, 1])
+    with previous:
+        if st.button("Previous page", disabled=page <= 1):
+            st.session_state["ew_catalog_page"] = page - 1
+            st.rerun()
+    with caption:
+        st.caption(f"Page {page} of {total_pages}")
+    with following:
+        if st.button("Next page", disabled=page >= total_pages):
+            st.session_state["ew_catalog_page"] = page + 1
             st.rerun()
 
 
 def render_saved_recipes(user_id):
-    with st.sidebar:
-        st.header("Your recipe book")
-        st.caption("Saved for this browser session, separately for each profile.")
-        book = saved_book(user_id)
-        if not book:
-            st.info("Use 'Save recipe' on a card to keep it here.")
+    section("Your little book of favourites.", "A good meal is worth coming back to.", "SAVED RECIPES")
+    if not user_id:
+        st.info("Choose a profile to open its recipe book.")
+        return
+    book = _book(user_id, refresh=True)
+    if book is None:
+        return
+    st.caption("Saved for this profile. Your favourites remain available after restarting EatWise.")
+    if not book:
+        st.markdown('<div class="ew-book-empty"><h3>Your next favourite belongs here.</h3>'
+                    '<p>Choose “Save recipe” on any recipe card, then find it here whenever you like.</p></div>',
+                    unsafe_allow_html=True)
+        return
+    recipes = list(book.values())
+    st.caption(f"{len(recipes)} saved recipe" + ("s" if len(recipes) != 1 else ""))
+    for start in range(0, len(recipes), 3):
+        columns = st.columns(3, gap="medium")
+        for offset, recipe in enumerate(recipes[start:start + 3]):
+            with columns[offset]:
+                _library_tile(recipe, user_id, "book", book)
 
-        for rid, recipe in list(book.items()):
-            with st.container(border=True):
-                st.write(display_title(recipe["title"]))
-                minutes = recipe.get("minutes")
-                if minutes and minutes > 0:
-                    st.caption(f"{int(minutes)} min")
-                if st.button(
-                    "Remove",
-                    key=f"remove_saved_{user_id}_{rid}",
-                ):
-                    del book[rid]
-                    st.rerun()
+
+def render_detail(api_url, user_id, rid):
+    if st.button("Back to recipes", key="ew_back_to_catalog"):
+        st.session_state.pop("ew_open_recipe_id", None)
+        st.rerun()
+    try:
+        response = requests.get(api_url + "/catalog/recipes/" + rid,
+                                params={"user_id": user_id} if user_id else {}, timeout=10)
+        response.raise_for_status()
+        recipe = response.json()["recipe"]
+    except (requests.RequestException, ValueError, KeyError):
+        st.error("This recipe could not be loaded. Please try again.")
+        return
+    photo, text = st.columns([1.25, 1], gap="large")
+    with photo:
+        _photo(rid, title_text(recipe.get("title")))
+    with text:
+        section(title_text(recipe.get("title")), eyebrow="A LITTLE INSPIRATION FOR YOUR TABLE")
+        minutes = recipe.get("minutes")
+        if minutes and minutes > 0:
+            st.caption(f"Cooking time · {int(minutes)} min")
+        render_scores(recipe)
+        _save_button(recipe, user_id, scope="detail")
+        source = recipe_source_url(recipe)
+        if source:
+            st.link_button("Read preparation steps on Food.com", source, use_container_width=True)
+        st.caption("Preparation steps are on the original Food.com recipe. The catalogue supplies the ingredients and nutrition below.")
+    ingredients, nutrition = st.tabs(["Ingredients", "Nutrition"])
+    with ingredients:
+        _ingredients(recipe)
+    with nutrition:
+        _nutrition(recipe)
