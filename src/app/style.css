@@ -1,0 +1,86 @@
+
+:root {
+    --green: #1F6F4A;
+    --ink: #17302A;
+    --cream: #FBF7EF;
+    --leaf: #DCEBDD;
+    --tomato: #E8553D;
+}
+.stApp { background: var(--cream); color: var(--ink); }
+.stApp, h1, h2, h3, p, label, input, button {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+[data-testid="stHeader"] { background: transparent; }
+[data-testid="stToolbar"] { visibility: hidden; }
+[data-testid="stMainBlockContainer"] {
+    max-width: 1260px; padding-top: 2rem; padding-bottom: 3rem;
+}
+.ew-hero {
+    position: relative; overflow: hidden;
+    background: var(--leaf); padding: 32px 38px;
+    border-radius: 24px; margin: 12px 0 28px;
+}
+.ew-kicker {
+    color: var(--green); font-size: 11px;
+    font-weight: 700; letter-spacing: 2px;
+}
+.ew-hero h1 {
+    color: var(--ink); font-size: 52px; line-height: 1.06;
+    letter-spacing: -2px; padding: 0; margin: 16px 0;
+}
+.ew-hero h1 span { color: var(--green); }
+.ew-hero p {
+    color: #5B6B64; font-size: 16px; line-height: 1.6;
+    max-width: 600px; margin: 0;
+}
+.ew-hero::after {
+    content: ""; position: absolute; right: 46px; top: 36px;
+    width: 150px; height: 150px; border-radius: 50%;
+    border: 25px solid var(--green);
+    border-top-color: var(--tomato);
+    opacity: .12; transform: rotate(-25deg);
+}
+[data-testid="stVerticalBlockBorderWrapper"] {
+    background: #FFFDFA; border-color: #DCE4DA !important;
+    border-radius: 20px !important;
+}
+h3 { color: var(--ink); font-size: 23px !important; line-height: 1.3; }
+[data-testid="stMetricLabel"] { min-height: 34px; }
+[data-testid="stMetricLabel"] p { font-size: 12px; color: #5B6B64; }
+[data-testid="stMetricValue"] {
+    color: var(--green); font-size: 28px; font-weight: 650;
+}
+[data-testid="stTextInput"] input { color: var(--ink); }
+[data-testid="stTextInput"] [data-baseweb="input"] {
+    background: white; border-radius: 11px; border-color: #C8DDCB;
+}
+.stButton button {
+    border-radius: 11px; min-height: 44px;
+    border-color: #C8DDCB; background: #FFFDFA; color: var(--green);
+}
+.stButton button p { color: inherit; font-weight: 600; }
+.stButton button:hover { border-color: var(--green); background: var(--leaf); }
+.stButton button[kind="primary"] {
+    background: var(--green); border-color: var(--green); color: white;
+}
+.stButton button[kind="primary"]:hover { background: #18583B; color: white; }
+.stButton button:disabled { opacity: .5; }
+[data-testid="stExpander"], [data-testid="stAlert"] { border-radius: 12px; }
+@media (max-width: 800px) {
+    .ew-hero { padding: 26px 24px; }
+    .ew-hero h1 { font-size: 40px; }
+    .ew-hero::after { display: none; }
+}
+
+/* Presentation des titres de recettes */
+.stApp h3 {
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 25px !important;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: -0.3px;
+}
+
+.stApp h3::first-letter {
+    text-transform: uppercase;
+}

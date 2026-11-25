@@ -156,3 +156,11 @@ def health() -> dict:
         "database": db.db_status()["database"],
         "model": "mock" if MOCK_MODE else ("loaded" if app.state.model_ready else "not_loaded"),
     }
+
+
+
+@app.get("/recipe-details")
+def recipe_details(recipe_ids: list[str] = Query(...)) -> dict:
+    if len(recipe_ids) > 50:
+        raise HTTPException(status_code=422, detail="Request at most 50 recipe IDs.")
+    return {"recipes": db.get_recipes(recipe_ids)}
