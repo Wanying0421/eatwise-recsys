@@ -13,3 +13,4 @@ pydantic>=2
 requests
 streamlit
 uvicorn
+pillow>=9.2.0
