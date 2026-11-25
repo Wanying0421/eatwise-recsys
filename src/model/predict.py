@@ -3,12 +3,14 @@ import os
 from pathlib import Path
 import pandas as pd
 import torch
-from src.data.db import events_to_dataframe, get_user
+from src.data.db import events_to_dataframe, get_user, get_onboarding_ratings
 from src.data.restrictions import allowed
 from src.model.model import EatWiseModel
+from copy import deepcopy
 
 _CACHE = {}
 _RESOURCES_CACHE = {}
+_PERSONALIZED_USERS = {}
 
 GOAL_TO_ENRICHMENT_COL = {
     "balanced": "enrichment",
@@ -178,6 +180,99 @@ def load_trained_model(checkpoint_path="models/best_model.pt", device=None):
     _CACHE[cache_key] = bundle
     return bundle
 
+def fit_new_user(bundle, user_id, db_url=None, epochs=100, lr=0.05):
+    """
+    Personalize the mean-user parameters using onboarding ratings.
+    """
+    ratings = get_onboarding_ratings(user_id, url=db_url)
+
+    if not ratings:
+        return None
+
+    recipe_to_idx = bundle["recipe_to_idx"]
+    model = deepcopy(bundle["model"])
+    device = bundle["device"]
+    mean_user_idx = bundle["mean_user_idx"]
+    enrichment_map = bundle["recipe_enrichment_map"]
+
+    valid_ratings = [
+        row for row in ratings
+        if row["recipe_id"] in recipe_to_idx
+    ]
+
+    if not valid_ratings:
+        return None
+
+    recipe_ids = torch.tensor(
+        [recipe_to_idx[row["recipe_id"]] for row in valid_ratings],
+        dtype=torch.long,
+        device=device,
+    )
+
+    targets = torch.tensor(
+        [float(row["rating"]) for row in valid_ratings],
+        dtype=torch.float32,
+        device=device,
+    )
+
+    nutrition_scores = torch.tensor(
+        [
+            float(enrichment_map.get(int(recipe_id), 0.0))
+            for recipe_id in recipe_ids.cpu().tolist()
+        ],
+        dtype=torch.float32,
+        device=device,
+    )
+
+    user_ids = torch.full_like(recipe_ids, mean_user_idx)
+    outside = torch.full_like(targets, bundle["default_outside_enrichment"])
+
+    user_parameter_names = (
+        "user_enrichment",
+        "user_temptation",
+        "lambda_f_raw",
+        "lambda_c_raw",
+    )
+
+    parameters = []
+
+    for name in user_parameter_names:
+        embedding = getattr(model, name)
+        embedding.weight.requires_grad_(True)
+
+        mask = torch.zeros_like(embedding.weight)
+        mask[mean_user_idx] = 1.0
+
+        embedding.weight.register_hook(
+            lambda grad, mask=mask: grad * mask
+        )
+
+        parameters.append(embedding.weight)
+
+    optimizer = torch.optim.Adam(parameters, lr=lr)
+
+    model.train()
+
+    for _ in range(epochs):
+        optimizer.zero_grad()
+
+        outputs = model(
+            user_ids,
+            recipe_ids,
+            nutrition_scores,
+            outside,
+            ignore_outside_option=True,
+        )
+
+        loss = torch.mean(
+            (outputs["predicted_rating"] - targets) ** 2
+        )
+
+        loss.backward()
+        optimizer.step()
+
+    model.eval()
+    return model
 
 def predict(
     user_id,
@@ -192,47 +287,102 @@ def predict(
     if not candidate_recipe_ids:
         return []
 
+    # Load the trained model
     bundle = load_trained_model(checkpoint_path=checkpoint_path)
     model = bundle["model"]
     device = bundle["device"]
     user_to_idx = bundle["user_to_idx"]
+
+    is_new_user = user_id not in user_to_idx
+    cold_start = is_new_user
+
+    # Personalize the model for a new user using onboarding ratings
+    if is_new_user:
+        if user_id not in _PERSONALIZED_USERS:
+            personalized_model = fit_new_user(
+                bundle,
+                user_id,
+                db_url=db_url,
+            )
+
+            if personalized_model is not None:
+                _PERSONALIZED_USERS[user_id] = personalized_model
+
+        if user_id in _PERSONALIZED_USERS:
+            model = _PERSONALIZED_USERS[user_id]
+            cold_start = False
+
+    # Recipe and serving resources
     recipe_to_idx = bundle["recipe_to_idx"]
     fallback_enrichment_map = bundle["recipe_enrichment_map"]
     default_outside = bundle["default_outside_enrichment"]
 
-    resources = _load_serving_resources(recipes_path=recipes_path, cheat_meals_path=cheat_meals_path)
+    resources = _load_serving_resources(
+        recipes_path=recipes_path,
+        cheat_meals_path=cheat_meals_path,
+    )
+
     recipes_df = resources["recipes_df"]
     recipes_by_id = resources["recipes_by_id"]
     cheat_meal_map = resources["cheat_meal_map"]
 
-    known_candidates = [rid for rid in candidate_recipe_ids if rid in recipe_to_idx]
+    # Keep only known candidate recipes
+    known_candidates = [
+        rid for rid in candidate_recipe_ids
+        if rid in recipe_to_idx
+    ]
+
     if not known_candidates:
         return []
 
+    # Load user profile
     user_profile = None
+
     try:
         user_profile = get_user(user_id, url=db_url)
     except Exception:
         user_profile = None
 
-    chosen_ids = _get_chosen_recipe_ids(user_id, db_url=db_url)
-    filtered_ids = [rid for rid in known_candidates if rid not in chosen_ids]
-    filtered_ids = _apply_profile_filters(filtered_ids, user_profile, context, recipes_df, recipes_by_id)
+    # Remove recipes already chosen in real sessions
+    chosen_ids = _get_chosen_recipe_ids(
+        user_id,
+        db_url=db_url,
+    )
+
+    filtered_ids = [
+        rid for rid in known_candidates
+        if rid not in chosen_ids
+    ]
+
+    # Apply dietary restrictions and profile filters
+    filtered_ids = _apply_profile_filters(
+        filtered_ids,
+        user_profile,
+        context,
+        recipes_df,
+        recipes_by_id,
+    )
+
     if not filtered_ids:
         return []
 
+    # Determine user's dietary goal
     diet_goal = None
+
     if isinstance(context, dict) and context.get("diet_goal"):
         diet_goal = context["diet_goal"]
     elif isinstance(user_profile, dict) and user_profile.get("diet_goal"):
         diet_goal = user_profile["diet_goal"]
 
+    # Resolve recipe enrichment scores
     goal_enrichment_map = _resolve_goal_enrichment_map(
         recipes_by_id=recipes_by_id,
         diet_goal=diet_goal,
         fallback_map=fallback_enrichment_map,
         recipe_to_idx=recipe_to_idx,
     )
+
+    # Resolve outside-option enrichment
     outside_val = _resolve_outside_enrichment(
         user_profile=user_profile,
         context=context,
@@ -240,20 +390,58 @@ def predict(
         default_outside=default_outside,
     )
 
-    cold_start = user_id not in user_to_idx
-    u_idx_val = bundle["mean_user_idx"] if cold_start else user_to_idx[user_id]
+    # Use the personalized mean-user index for cold-start users
+    if is_new_user:
+        u_idx_val = bundle["mean_user_idx"]
+    else:
+        u_idx_val = user_to_idx[user_id]
+
     n_candidates = len(filtered_ids)
 
-    user_tensor = torch.full((n_candidates,), int(u_idx_val), dtype=torch.long, device=device)
-    recipe_indices_list = [int(recipe_to_idx[rid]) for rid in filtered_ids]
-    recipe_tensor = torch.tensor(recipe_indices_list, dtype=torch.long, device=device)
+    user_tensor = torch.full(
+        (n_candidates,),
+        int(u_idx_val),
+        dtype=torch.long,
+        device=device,
+    )
 
-    nutr_list = [float(goal_enrichment_map.get(r_idx, 0.0)) for r_idx in recipe_indices_list]
-    nutr_tensor = torch.tensor(nutr_list, dtype=torch.float32, device=device)
-    outside_tensor = torch.full((n_candidates,), outside_val, dtype=torch.float32, device=device)
+    recipe_indices_list = [
+        int(recipe_to_idx[rid])
+        for rid in filtered_ids
+    ]
 
+    recipe_tensor = torch.tensor(
+        recipe_indices_list,
+        dtype=torch.long,
+        device=device,
+    )
+
+    nutr_list = [
+        float(goal_enrichment_map.get(r_idx, 0.0))
+        for r_idx in recipe_indices_list
+    ]
+
+    nutr_tensor = torch.tensor(
+        nutr_list,
+        dtype=torch.float32,
+        device=device,
+    )
+
+    outside_tensor = torch.full(
+        (n_candidates,),
+        outside_val,
+        dtype=torch.float32,
+        device=device,
+    )
+
+    # Generate recommendations
     with torch.no_grad():
-        outputs = model(user_tensor, recipe_tensor, nutr_tensor, outside_tensor)
+        outputs = model(
+            user_tensor,
+            recipe_tensor,
+            nutr_tensor,
+            outside_tensor,
+        )
 
     scores = outputs["expected_enrichment"].detach().cpu().tolist()
     p_chooses = outputs["p_choose"].detach().cpu().tolist()
@@ -261,8 +449,13 @@ def predict(
     temptations = outputs["temptation"].detach().cpu().tolist()
 
     scored_items = []
+
     for rid, score_val, p_val, enr_val, temp_val in zip(
-        filtered_ids, scores, p_chooses, enrichments, temptations
+        filtered_ids,
+        scores,
+        p_chooses,
+        enrichments,
+        temptations,
     ):
         scored_items.append({
             "recipe_id": rid,
@@ -273,5 +466,9 @@ def predict(
             "cold_start": cold_start,
         })
 
-    scored_items.sort(key=lambda x: x["score"], reverse=True)
+    scored_items.sort(
+        key=lambda item: item["score"],
+        reverse=True,
+    )
+
     return scored_items[:top_n]
