@@ -293,10 +293,11 @@ def predict(
     device = bundle["device"]
     user_to_idx = bundle["user_to_idx"]
 
-    cold_start = user_id not in user_to_idx
+    is_new_user = user_id not in user_to_idx
+    cold_start = is_new_user
 
     # Personalize the model for a new user using onboarding ratings
-    if cold_start:
+    if is_new_user:
         if user_id not in _PERSONALIZED_USERS:
             personalized_model = fit_new_user(
                 bundle,
@@ -309,6 +310,7 @@ def predict(
 
         if user_id in _PERSONALIZED_USERS:
             model = _PERSONALIZED_USERS[user_id]
+            cold_start = False
 
     # Recipe and serving resources
     recipe_to_idx = bundle["recipe_to_idx"]
@@ -389,7 +391,7 @@ def predict(
     )
 
     # Use the personalized mean-user index for cold-start users
-    if cold_start:
+    if is_new_user:
         u_idx_val = bundle["mean_user_idx"]
     else:
         u_idx_val = user_to_idx[user_id]
