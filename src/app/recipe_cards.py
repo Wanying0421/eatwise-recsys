@@ -84,40 +84,8 @@ def photo_index(title):
 
 
 def show_photo(recipe_id, rank):
-    """Display only the local photo registered for this exact recipe ID."""
-    import base64
-    import html
-    import json
-    from pathlib import Path
-
-    folder = Path(__file__).resolve().parent / "assets" / "recipe-photos"
-    manifest = folder / "photos.json"
-    entries = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
-    entry = entries.get(str(recipe_id), {})
-    filename = entry.get("file", "")
-    image = folder / filename
-    if filename and Path(filename).name == filename and image.is_file():
-        data = base64.b64encode(image.read_bytes()).decode("ascii")
-        mime = entry["mime"]
-        title = html.escape(entry.get("title", "Recipe photo"), quote=True)
-        st.markdown(
-            '<div style="position:relative;border-radius:16px;overflow:hidden;'
-            'margin-bottom:16px;background:#DCEBDD">'
-            f'<img src="data:{mime};base64,{data}" alt="{title}" '
-            'style="display:block;width:100%;aspect-ratio:16/9;object-fit:cover"/>'
-            '<span style="position:absolute;top:12px;left:12px;background:#FBF7EF;'
-            'color:#17302A;padding:4px 12px;border-radius:999px;font-weight:700">'
-            f'#{int(rank)}</span></div>',
-            unsafe_allow_html=True,
-        )
-        st.caption("Photo: Food.com")
-    else:
-        st.markdown(
-            '<div style="aspect-ratio:16/9;border-radius:16px;background:#EAF1E7;'
-            'display:flex;align-items:center;justify-content:center;color:#5B6B64;'
-            'margin-bottom:16px;font-size:15px">Photo unavailable</div>',
-            unsafe_allow_html=True,
-        )
+    from src.app.auto_recipe_photos import render_photo
+    render_photo(recipe_id, rank)
 
 
 def enrich_recipes(recipes, api_url):

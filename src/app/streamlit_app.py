@@ -1,3 +1,5 @@
+from time import perf_counter
+from src.app.onboarding_ui import render_onboarding
 import os
 from uuid import uuid4
 
@@ -61,17 +63,33 @@ st.markdown("""
 </div>
 </section>
 """, unsafe_allow_html=True)
-user_id = st.text_input("Your profile", value="u_demo").strip()
+st.session_state.setdefault("eatwise_user_id", "u_demo")
+chosen_profile = render_onboarding(API_URL)
+if chosen_profile:
+    st.session_state["eatwise_user_id"] = chosen_profile
+    st.session_state.pop("recommendation_round", None)
+    st.session_state["ew_auto_recommend"] = True
+    st.rerun()
 
-if st.button("Get recommendations", disabled=not user_id, type="primary"):
+notice = st.session_state.pop("ew_profile_notice", None)
+if notice:
+    st.success(notice)
+user_id = st.text_input("Your profile", key="eatwise_user_id").strip()
+
+requested = st.button("Get recommendations", disabled=not user_id, type="primary")
+auto_requested = st.session_state.pop("ew_auto_recommend", False)
+if requested or auto_requested:
     st.session_state.pop("recommendation_round", None)
     try:
-        response = requests.get(f"{API_URL}/recommend", params={"user_id": user_id}, timeout=5)
+        started = perf_counter()
+        with st.spinner("Finding recipes for your profile..."):
+            response = requests.get(f"{API_URL}/recommend", params={"user_id": user_id}, timeout=15)
         response.raise_for_status()
         st.session_state["recommendation_round"] = {
             "session_id": uuid4().hex,
             "result": response.json(),
             "choice_result": None,
+            "response_seconds": perf_counter() - started,
         }
     except requests.RequestException as error:
         st.error(f"Could not load recommendations. {error}")
@@ -84,6 +102,9 @@ if round_state and round_state["result"]["user_id"] == user_id:
 
     goal_label = GOAL_LABELS.get(result.get("diet_goal", "balanced"), "Your goal")
     st.caption(f"Nutrition goal · {goal_label}")
+    elapsed = round_state.get("response_seconds")
+    if elapsed is not None:
+        st.caption(f"Recommendation response: {elapsed:.3f} s")
     recipes = enrich_recipes(result["recommendations"], API_URL)
     result["recommendations"] = recipes
     if not recipes:

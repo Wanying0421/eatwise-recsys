@@ -1,3 +1,6 @@
+from src.data.restrictions import RESTRICTIONS
+from pathlib import Path
+import json
 import os
 from datetime import UTC, datetime
 from typing import Literal
@@ -73,9 +76,16 @@ class InitialRating(BaseModel):
 
 
 class OnboardRequest(BaseModel):
-    diet_goal: Literal["weight_loss", "muscle_gain", "low_sodium", "balanced"]
+    diet_goal: Literal[
+        "weight_loss", "muscle_gain", "low_sodium", "balanced"
+    ]
     cheat_meal_type: str
-    initial_ratings: list[InitialRating] = Field(min_length=10, max_length=20)
+    initial_ratings: list[InitialRating] = Field(
+        min_length=10, max_length=20
+    )
+    restrictions: list[str] = Field(default_factory=list)
+    max_minutes: int | None = Field(default=None, ge=1)
+    disliked_ingredients: list[str] = Field(default_factory=list)
 
 
 class InteractionRequest(BaseModel):
@@ -91,9 +101,42 @@ class InteractionRequest(BaseModel):
 
 @app.post("/onboard")
 def onboard(profile: OnboardRequest) -> dict:
-    user_id = db.create_user(profile.diet_goal, profile.cheat_meal_type)
-    db.save_onboarding_ratings(user_id, profile.initial_ratings)
-    return {"user_id": user_id, "diet_goal": profile.diet_goal, "mock": False, "stored": True}
+    unknown = set(profile.restrictions) - set(RESTRICTIONS)
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unknown restrictions: {sorted(unknown)}",
+        )
+
+    rated_ids = [item.recipe_id for item in profile.initial_ratings]
+    if len(rated_ids) != len(set(rated_ids)):
+        raise HTTPException(
+            status_code=422,
+            detail="Rate each recipe only once.",
+        )
+
+    try:
+        user_id = db.create_user(
+            diet_goal=profile.diet_goal,
+            cheat_meal_type=profile.cheat_meal_type,
+            restrictions=profile.restrictions,
+            max_minutes=profile.max_minutes,
+            disliked_ingredients=profile.disliked_ingredients,
+        )
+        db.save_onboarding_ratings(user_id, profile.initial_ratings)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+
+    return {
+        "user_id": user_id,
+        "diet_goal": profile.diet_goal,
+        "cheat_meal_type": profile.cheat_meal_type,
+        "restrictions": profile.restrictions,
+        "max_minutes": profile.max_minutes,
+        "disliked_ingredients": profile.disliked_ingredients,
+        "mock": False,
+        "stored": True,
+    }
 
 
 @app.get("/recommend")
@@ -104,6 +147,7 @@ def recommend(user_id: str = Query(min_length=1), n: int = Query(10, ge=1)) -> d
             select(db.events.c.chosen_recipe_id).where(
                 db.events.c.user_id == user_id,
                 db.events.c.chosen_recipe_id != "outside_option",
+                db.events.c.session_id != db.ONBOARDING_SESSION,
             )
         ).scalars())
 
@@ -134,7 +178,13 @@ def recommend(user_id: str = Query(min_length=1), n: int = Query(10, ge=1)) -> d
         }
         for prediction in predictions
     ]
-    return {"user_id": user_id, "mock": False, "diet_goal": diet_goal, "recommendations": recommendations}
+    return {
+        "user_id": user_id,
+        "mock": False,
+        "diet_goal": diet_goal,
+        "cheat_meal_type": profile.get("cheat_meal_type") if profile else None,
+        "recommendations": recommendations,
+    }
 
 
 @app.post("/log_interaction")
@@ -164,3 +214,32 @@ def recipe_details(recipe_ids: list[str] = Query(...)) -> dict:
     if len(recipe_ids) > 50:
         raise HTTPException(status_code=422, detail="Request at most 50 recipe IDs.")
     return {"recipes": db.get_recipes(recipe_ids)}
+
+
+ONBOARDING_MEALS_PATH = Path("data/processed/cheat_meals.json")
+
+
+@app.get("/onboarding-options")
+def onboarding_options() -> dict:
+    if not ONBOARDING_MEALS_PATH.is_file():
+        raise HTTPException(
+            status_code=503,
+            detail="Processed cheat-meal data is missing.",
+        )
+
+    meals = json.loads(
+        ONBOARDING_MEALS_PATH.read_text(encoding="utf-8-sig")
+    )
+    pool = db.get_onboarding_pool(n=10, seed=0)
+
+    if len(pool) < 10:
+        raise HTTPException(
+            status_code=503,
+            detail="Load the recipe catalogue before onboarding.",
+        )
+
+    return {
+        "recipes": pool,
+        "cheat_meals": meals,
+        "restrictions": list(RESTRICTIONS),
+    }
