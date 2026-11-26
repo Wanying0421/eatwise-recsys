@@ -12,7 +12,7 @@ from src.app.recipe_book_client import migrate_all_session_books
 from src.app.recipe_cards import enrich_recipes, render_recipe_card, render_saved_recipes, render_catalog
 
 
-API_URL = os.getenv("EATWISE_API_URL", "http://127.0.0.1:8010").rstrip("/")
+API_URL = os.getenv("EATWISE_API_URL", "http://127.0.0.1:8000").rstrip("/")
 GOAL_LABELS = {"balanced": "Balanced diet", "weight_loss": "Weight loss",
                "muscle_gain": "Muscle gain", "low_sodium": "Low sodium"}
 

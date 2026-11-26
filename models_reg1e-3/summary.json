@@ -1,0 +1,10 @@
+{
+  "reg": 0.001,
+  "best_val_loss": 0.6684446568773457,
+  "epochs_run": 10,
+  "mu": 1.233189582824707,
+  "sigma": 0.7573203444480896,
+  "mean_lambda_F": 0.5672125220298767,
+  "mean_lambda_C": 0.2793765664100647,
+  "share_lambda_C_below_lambda_F": 1.0
+}

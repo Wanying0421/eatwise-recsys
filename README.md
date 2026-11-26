@@ -101,7 +101,7 @@ Check that it works: <http://localhost:8000/health> should show `"model": "loade
 python -m streamlit run src/app/streamlit_app.py
 ```
 
-Then open <http://localhost:8501>.
+Then open <http://localhost:8501>. Click **Create my profile**, choose a goal and a cheat meal, rate 10 recipes and get your recommendations. The **Recipes** tab searches the whole catalogue; **Saved recipes** keeps your favourites.
 
 Without data or a model, `EATWISE_MOCK=1` (the default) serves fixed example recommendations, so the UI can still be tried.
 
@@ -138,7 +138,7 @@ It learned λC = 0.28 < λF = 0.57, and λC < λF holds for 100 % of users.
 | `src/data/` | Food.com cleaning, nutrition scores, temporal split, catalog, SQLite database, dietary restrictions | Alban VILLAIN |
 | `src/model/model.py`, `train.py` | Model, Algorithm 1 losses (click + rating), training with early stopping | Hicham RKAIBI, Nouha SANTIR |
 | `src/model/predict.py` | Profile-aware Theorem 1 ranking, restriction filters, `fit_new_user` for new users | Nouha SANTIR, Hicham RKAIBI |
-| `src/app/` | FastAPI backend (`/onboard`, `/recommend`, `/log_interaction`) and Streamlit app | Laroche NGWA NGOH |
+| `src/app/` | FastAPI backend (`/onboarding-options`, `/onboard`, `/recommend`, `/log_interaction`, `/catalog`, `/saved-recipes`) and Streamlit app with onboarding, recipe catalogue and favourites | Laroche NGWA NGOH |
 | `src/eval/` | Shared split, metrics, baselines, offline evaluation, simulation, qualitative check | Wanying XIONG |
 | `docs/` | Results, data statistics, branding (flyer, poster, logo) | All |
 
