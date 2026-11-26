@@ -70,6 +70,7 @@ def screen(monkeypatch):
     cards.enrich_recipes = lambda recipes, url: recipes
     cards.render_recipe_card = lambda recipe, *args: st.write(recipe["title"])
     cards.render_saved_recipes = lambda user_id: None
+    cards.render_catalog = lambda api_url, user_id: None
     monkeypatch.setitem(sys.modules, "src.app.recipe_cards", cards)
     app = AppTest.from_file(
         str(Path(__file__).with_name("streamlit_app.py")), default_timeout=15
