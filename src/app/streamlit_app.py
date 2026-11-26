@@ -1,3 +1,4 @@
+from src.app.onboarding_ui import render_onboarding
 import os
 from uuid import uuid4
 
@@ -61,12 +62,36 @@ st.markdown("""
 </div>
 </section>
 """, unsafe_allow_html=True)
-user_id = st.text_input("Your profile", value="u_demo").strip()
+st.session_state.setdefault("eatwise_user_id", "u_demo")
+chosen_profile = render_onboarding(API_URL)
+if chosen_profile:
+    st.session_state["eatwise_user_id"] = chosen_profile
+    st.session_state.pop("recommendation_round", None)
+    st.session_state["ew_auto_recommend"] = True
+    st.rerun()
 
-if st.button("Get recommendations", disabled=not user_id, type="primary"):
+notice = st.session_state.pop("ew_profile_notice", None)
+if notice:
+    st.success(notice)
+# Show the profile's name; keep raw IDs in the optional demo control.
+active_profile = next(
+    (profile for profile in st.session_state.get("ew_demo_profiles", [])
+     if profile["user_id"] == st.session_state.get("eatwise_user_id")),
+    None,
+)
+if active_profile:
+    st.caption("Your profile")
+    st.write(active_profile["label"])
+with st.expander("Use a user ID"):
+    user_id = st.text_input("User ID", key="eatwise_user_id").strip()
+
+requested = st.button("Get recommendations", disabled=not user_id, type="primary")
+auto_requested = st.session_state.pop("ew_auto_recommend", False)
+if requested or auto_requested:
     st.session_state.pop("recommendation_round", None)
     try:
-        response = requests.get(f"{API_URL}/recommend", params={"user_id": user_id}, timeout=5)
+        with st.spinner("Finding recipes for your profile..."):
+            response = requests.get(f"{API_URL}/recommend", params={"user_id": user_id}, timeout=15)
         response.raise_for_status()
         st.session_state["recommendation_round"] = {
             "session_id": uuid4().hex,
@@ -124,3 +149,5 @@ if round_state and round_state["result"]["user_id"] == user_id:
 
 
 render_saved_recipes(user_id)
+
+st.caption("Recipe photos: Food.com (img.sndimg.com).")
