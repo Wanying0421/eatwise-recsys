@@ -229,3 +229,6 @@ preds/
 # EatWise Week 3 generated artifacts
 models_week3/
 preds_week3/
+
+# Recipe photos downloaded at runtime
+/src/app/assets/recipe-photos/auto/

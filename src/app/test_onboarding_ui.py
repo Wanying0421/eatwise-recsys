@@ -172,3 +172,59 @@ def test_unavailable_api_can_be_retried(screen):
     app.button(key="ew_retry_options").click().run()
     assert not app.exception
     assert app.selectbox(key="ew_rating_1_r_0").value is None
+
+
+def test_reopening_a_cancelled_form_starts_a_new_draft(screen):
+    app, state = screen
+    open_form(app)
+    app.text_input(key="ew_name_1").set_value("Cancelled draft")
+    app.selectbox(key="ew_rating_1_r_0").select(5)
+    app.button(key="ew_close_profile").click().run()
+    assert not app.exception
+    open_form(app)
+    assert app.text_input(key="ew_name_2").value == ""
+    assert app.selectbox(key="ew_rating_2_r_0").value is None
+    assert state["posts"] == []
+
+
+def test_two_profiles_keep_distinct_preferences_and_switch_both_ways(screen):
+    app, state = screen
+    open_form(app)
+    app.text_input(key="ew_name_1").set_value("Alice veggie")
+    app.selectbox(key="ew_goal_1").select("weight_loss")
+    app.multiselect(key="ew_restrictions_1").set_value(["vegetarian"])
+    app.selectbox(key="ew_minutes_1").select(30)
+    rate_all(app)
+    save(app)
+    assert any(item.value == "Alice veggie" for item in app.markdown)
+
+    open_form(app)
+    assert app.text_input(key="ew_name_2").value == ""
+    assert app.selectbox(key="ew_rating_2_r_0").value is None
+    app.text_input(key="ew_name_2").set_value("Bob protein")
+    app.selectbox(key="ew_goal_2").select("muscle_gain")
+    app.selectbox(key="ew_meal_2").select("burger_fries")
+    rate_all(app, generation=2)
+    save(app)
+    assert any(item.value == "Bob protein" for item in app.markdown)
+    assert state["posts"][0]["diet_goal"] == "weight_loss"
+    assert state["posts"][0]["restrictions"] == ["vegetarian"]
+    assert state["posts"][0]["max_minutes"] == 30
+    assert state["posts"][1]["diet_goal"] == "muscle_gain"
+    assert state["posts"][1]["restrictions"] == []
+    assert state["posts"][1]["cheat_meal_type"] == "burger_fries"
+    assert state["posts"][1]["max_minutes"] is None
+
+    for uid, label in (("created_1", "Alice veggie"), ("created_2", "Bob protein"),
+                       ("created_1", "Alice veggie")):
+        app.button(key=f"ew_profile_{uid}").click().run()
+        assert not app.exception
+        assert app.text_input(key="eatwise_user_id").value == uid
+        assert any(item.value == label for item in app.markdown)
+        assert app.session_state["recommendation_round"]["result"]["user_id"] == uid
+    assert len(state["posts"]) == 2
+    assert state["recommendations"] == ["created_1", "created_2", "created_1", "created_2", "created_1"]
+    assert not any("Recommendation response:" in item.value for item in app.caption)
+    assert sum("Recipe photos: Food.com" in item.value for item in app.caption) == 1
+    control = next(item for item in app.expander if item.label == "Use a user ID")
+    assert control.text_input(key="eatwise_user_id").label == "User ID"

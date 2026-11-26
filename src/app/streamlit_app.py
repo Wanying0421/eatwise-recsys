@@ -1,6 +1,5 @@
 """EatWise: personal recommendations, a recipe collection and a persistent recipe book."""
 import os
-from time import perf_counter
 from uuid import uuid4
 
 import requests
@@ -67,7 +66,7 @@ if page == "Home":
 
 # This widget stays present on every view, so changing pages keeps the active profile.
 with st.expander("Use a user ID", expanded=False):
-    user_id = st.text_input("Your profile", key="eatwise_user_id").strip()
+    user_id = st.text_input("User ID", key="eatwise_user_id").strip()
     st.caption("Use the same ID to return to a profile and its saved recipes.")
 
 # A refresh or saved local URL reopens the same profile and page; no login is implied.
@@ -80,7 +79,8 @@ if st.query_params.get("page") != page_code:
 profiles = st.session_state.get("ew_demo_profiles", [])
 profile_name = next((p["label"] for p in profiles if p["user_id"] == user_id), None)
 if profile_name:
-    st.caption(f"Selected profile · {profile_name}")
+    st.caption("Your profile")
+    st.write(profile_name)
 
 if page == "Recipes":
     render_catalog(API_URL, user_id)
@@ -92,13 +92,11 @@ else:
     if requested or auto_requested:
         st.session_state.pop("recommendation_round", None)
         try:
-            started = perf_counter()
             with st.spinner("Finding recipes for your profile..."):
                 response = requests.get(f"{API_URL}/recommend", params={"user_id": user_id}, timeout=30)
                 response.raise_for_status()
             st.session_state["recommendation_round"] = {
                 "session_id": uuid4().hex, "result": response.json(), "choice_result": None,
-                "response_seconds": perf_counter() - started,
             }
         except requests.RequestException as error:
             st.error(f"Could not load recommendations. {error}")
@@ -115,9 +113,6 @@ else:
                      "Chance you'll choose it is the model's estimate of choosing that recipe over your usual alternative. "
                      "Expected nutrition combines that probability with personalized enrichment and the alternative. "
                      "It uses the model's learned scale and can exceed 1.")
-            elapsed = round_state.get("response_seconds")
-            if elapsed is not None:
-                st.caption(f"Recommendation response: {elapsed:.3f} s")
         recipes = enrich_recipes(result["recommendations"], API_URL)
         result["recommendations"] = recipes
         if not recipes:
@@ -145,3 +140,5 @@ else:
     render_how()
 
 render_footer()
+
+st.caption("Recipe photos: Food.com (img.sndimg.com).")

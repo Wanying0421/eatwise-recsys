@@ -53,8 +53,23 @@ def _options(api_url):
     return data
 
 
+def _preserve_form_drafts():
+    """Keep draft keys during reruns which temporarily hide the form.
+
+    Streamlit 1.51 can still serialize the previous form's widgets on the
+    following interaction. Keeping their values avoids stale-key lookups;
+    generation-specific keys still give each new profile a fresh form.
+    """
+    prefixes = ("ew_name_", "ew_goal_", "ew_restrictions_", "ew_meal_",
+                "ew_minutes_", "ew_disliked_", "ew_rating_")
+    for key in list(st.session_state):
+        if isinstance(key, str) and key.startswith(prefixes):
+            st.session_state[key] = st.session_state[key]
+
+
 def render_onboarding(api_url):
     """Return a created/selected user ID; the caller selects it before its widget."""
+    _preserve_form_drafts()
     api_url = api_url.rstrip("/")
     profiles = st.session_state.setdefault("ew_demo_profiles", [])
     if profiles:
